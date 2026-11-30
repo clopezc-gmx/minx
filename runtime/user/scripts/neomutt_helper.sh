@@ -18,7 +18,7 @@ Options:
 	--open-file FILE                Open a PDF file or base64-encoded PDF
 	--mail-to-task                  Create a task from an email
 	--open-mail-from-task ID        Open the corresponding email from a task
-	--cleanup-maildir-folders       Cleanup local Maildir folders and sync accounts
+	--setup-mail                    Set up mail directories, then sync and index all accounts
 	--get-mail-sync-status [STATUS] Show the last mail synchronization result
 	-h, --help                      Show this help message
 EOF
@@ -95,20 +95,41 @@ _open_pdf() {
 	disown "$viewer_pid" 2>/dev/null || true
 }
 
-_cleanup_maildir_folders() {
-	local mailroot="$HOME/.mail"
-	local box
+# ---------------------------------------------------------------------------
+# Mail setup (idempotent, safe to re-run)
+# ---------------------------------------------------------------------------
+
+# neomutt does not create tmpdir or cache dirs, and /tmp is wiped on reboot.
+# Call this from the neomutt launcher too, not only from setup.
+_ensure_neomutt_dirs() { # {{{
+	local base="/tmp/$USER/neomutt"
+	local cache="$HOME/.cache/neomutt"
 	local account
-	local reply
-	local -a mailboxes=()
 
-	if [[ ! -d "$mailroot" ]]; then
-		printf 'Error: mail root does not exist: %s\n' "$mailroot" >&2
-		return 1
-	fi
+	for account in gmail gmx unified; do
+		mkdir -p -- "$base/$account" "$cache/$account" || return 1
+	done
 
-	mailboxes=(
-		"$mailroot/gmail/[Gmail]"
+	# mkdir -p applies the umask to every directory it creates, so set the
+	# mode explicitly on each level instead of relying on -m.
+	chmod 700 -- "/tmp/$USER" "$base" "$cache" || return 1
+
+	for account in gmail gmx unified; do
+		chmod 700 -- "$base/$account" "$cache/$account" || return 1
+	done
+} # }}}
+
+_setup_mail() { # {{{
+	local mailroot="$HOME/.mail"
+	local nm_dir="$HOME/.config/neomutt"
+	local state_dir="${STATE_DIR:-$HOME/.local/state/minx}"
+	local account
+	local box
+	local file
+	local hook_dir
+	local count
+	local failed=0
+	local -a mailboxes=(
 		"$mailroot/gmail/[Gmail]/All Mail"
 		"$mailroot/gmail/[Gmail]/Bin"
 		"$mailroot/gmail/[Gmail]/Drafts"
@@ -120,106 +141,145 @@ _cleanup_maildir_folders() {
 		"$mailroot/gmx/INBOX"
 		"$mailroot/gmx/Spamverdacht"
 	)
+	local -a config_files=(
+		"$nm_dir/neomuttrc-notmuch"
+		"$nm_dir/accounts/gmail-notmuch.rc"
+		"$nm_dir/accounts/gmx-notmuch.rc"
+		"$nm_dir/accounts/unified-notmuch.rc"
+		"$nm_dir/identities/gmail.rc"
+		"$nm_dir/identities/gmx.rc"
+		"$HOME/.mbsyncrc"
+	)
 
-	printf '==> Restoring local Maildir folders\n'
+	_require_commands mbsync notmuch muchsync flock msmtp neomutt || return 1
 
-	for box in "${mailboxes[@]}"; do
-		if ! mkdir -p -- "$box/cur" "$box/new" "$box/tmp"; then
-			printf 'Error: could not restore Maildir: %s\n' "$box" >&2
-			return 1
+	printf '==> Checking configuration files\n'
+	for file in "${config_files[@]}"; do
+		if [[ -r "$file" ]]; then
+			printf 'ok      %s\n' "$file"
+		else
+			printf 'MISSING %s\n' "$file" >&2
+			failed=1
 		fi
-
-		printf 'restored %s\n' "$box"
 	done
+	((failed == 0)) || return 1
 
-	printf '\n'
-	printf '==> Selected .mbsyncstate files for removal\n'
+	printf '\n==> Checking notmuch\n'
+	hook_dir=$(notmuch config get database.hook_dir)
+	if [[ -z "$hook_dir" ]]; then
+		printf 'Error: database.hook_dir is not set\n' >&2
+		return 1
+	fi
+	if [[ ! -x "$hook_dir/post-new" ]]; then
+		printf 'Error: %s/post-new is missing or not executable\n' "$hook_dir" >&2
+		return 1
+	fi
+	printf 'hook    %s/post-new\n' "$hook_dir"
+	printf 'path    %s\n' "$(notmuch config get database.path)"
 
-	# Preview the exact targets before deleting synchronization state.
-	find "$mailroot" -type f \
-		\( -path '*/gmail/[Gmail]/Drafts/.mbsyncstate' \
-		-o -path '*/gmail/[Gmail]/Sent Mail/.mbsyncstate' \
-		-o -path '*/gmail/[Gmail]/Spam/.mbsyncstate' \
-		-o -path '*/gmail/[Gmail]/Bin/.mbsyncstate' \
-		-o -path '*/gmx/Entwürfe/.mbsyncstate' \) \
-		-print
-
-	printf '\n'
-	printf 'Delete the listed synchronization state files? [y/N] '
-
-	if ! IFS= read -r reply || [[ ! "$reply" =~ ^[Yy]$ ]]; then
-		printf 'Skipping synchronization state cleanup\n'
-	else
-		find "$mailroot" -type f \
-			\( -path '*/gmail/[Gmail]/Drafts/.mbsyncstate' \
-			-o -path '*/gmail/[Gmail]/Sent Mail/.mbsyncstate' \
-			-o -path '*/gmail/[Gmail]/Spam/.mbsyncstate' \
-			-o -path '*/gmail/[Gmail]/Bin/.mbsyncstate' \
-			-o -path '*/gmx/Entwürfe/.mbsyncstate' \) \
-			-print -delete
+	if [[ "$(notmuch config get database.path)" != "$mailroot" ]]; then
+		printf 'Warning: database.path is not %s (muchsync needs the Maildir root)\n' \
+			"$mailroot" >&2
 	fi
 
-	if ! command -v mbsync >/dev/null 2>&1; then
-		printf 'Error: mbsync is not installed or not in PATH\n' >&2
+	printf '\n==> Creating Maildir folders\n'
+	for box in "${mailboxes[@]}"; do
+		mkdir -p -- "$box/cur" "$box/new" "$box/tmp" || {
+			printf 'Error: could not create Maildir: %s\n' "$box" >&2
+			return 1
+		}
+	done
+	printf '%d folders ready under %s\n' "${#mailboxes[@]}" "$mailroot"
+
+	printf '\n==> Creating state, log, cache and temp directories\n'
+	mkdir -p -- "$state_dir/mail/locks" "$state_dir/logs" || return 1
+	chmod 700 -- "$state_dir/mail" "$state_dir/mail/locks" || return 1
+	_ensure_neomutt_dirs || return 1
+	printf 'ok\n'
+
+	for account in gmail gmx; do
+		printf '\n==> mbsync %s\n' "$account"
+		if ! mbsync -V "$account"; then
+			printf 'Error: mbsync failed for %s\n' "$account" >&2
+			failed=1
+		fi
+	done
+
+	printf '\n==> notmuch new (runs post-new)\n'
+	if ! notmuch new; then
+		printf 'Error: notmuch new failed\n' >&2
 		return 1
 	fi
 
-	for account in gmail gmx; do
-		printf '\n==> Preparing additional folders for %s\n' "$account"
-
-		mkdir -p -- "/tmp/$USER/neomutt/$account"
-		mkdir -p -- "$HOME/.cache/neomutt/$account"
-
-		printf '==> Running mbsync for %s\n' "$account"
-		mbsync -V "$account"
+	printf '\n==> Verification\n'
+	for file in tag:gmail-all-mail tag:gmx-inbox tag:u-all tag:new; do
+		count=$(notmuch count "$file")
+		printf '%-20s %s\n' "$file" "$count"
 	done
+	printf '(tag:new must be 0; the other counts must be above 0)\n'
 
-	printf '\nDone\n'
-}
+	if ((failed != 0)); then
+		printf '\nSetup finished with errors\n' >&2
+		return 1
+	fi
+
+	printf '\nDone. Start with: MAIL_ACCOUNT=gmx-notmuch neomutt -F %s/neomuttrc-notmuch\n' \
+		"$nm_dir"
+} # }}}
 
 _get_mail_sync_status() {
 	local status="${1:-}"
-	local log="$HOME/.local/state/minx/logs/ssync_mail.log"
+	local state_dir="${STATE_DIR:-$HOME/.local/state/minx}/mail"
+	local stale_minutes=60
+	local account="${status%% *}"
 	local sync="Sync: Unknown"
-	local data
-	local log_date
-	local log_time
-	local result
-	local date
-	local time
-	local timestamp
+	local oldest=""
+	local stamp
+	local file
+	local ts
+	local epoch
 	local symbol
+	local -a files=()
 
-	if [[ -r "$log" ]]; then
-		data=$(tail -n 50 "$log" | awk '
-			index($0, "=> Success") || index($0, "=> Failed") {
-				line = $0
-			}
-			END { print line }
-		')
+	case "$account" in
+	gmail | gmx) files=("$state_dir/last-sync-$account") ;;
+	unified) files=("$state_dir/last-sync-gmail" "$state_dir/last-sync-gmx") ;;
+	*) files=("$state_dir/last-sync") ;;
+	esac
 
-		if [[ -n "$data" ]]; then
-			log_date=$(awk '{print $1}' <<<"$data")
-			log_time=$(awk '{print $2}' <<<"$data")
-			result=$(awk '{print $4}' <<<"$data")
+	# The oldest stamp wins; a missing or malformed stamp means unknown.
+	for file in "${files[@]}"; do
+		if [[ ! -r "$file" ]]; then
+			oldest=""
+			break
+		fi
 
-			date="${log_date//[-\[\]]/}"
-			time="${log_time:0:2}${log_time:3:2}"
+		stamp=$(<"$file")
 
-			case "$result" in
-			Success) symbol="✓" ;;
-			Failed) symbol="✗" ;;
-			*) symbol="?" ;;
-			esac
+		if [[ ! "$stamp" =~ ^[0-9]{8}T[0-9]{4}$ ]]; then
+			oldest=""
+			break
+		fi
 
-			if [[ "$date" =~ ^[0-9]{8}$ && "$time" =~ ^[0-9]{4}$ ]]; then
-				timestamp="${date:0:4}-${date:4:2}-${date:6:2} ${log_time:0:5}"
+		if [[ -z "$oldest" || "$stamp" < "$oldest" ]]; then
+			oldest="$stamp"
+		fi
+	done
 
-				if [[ "$date" == "$(date +%Y%m%d)" ]]; then
-					sync="$(date -d "$timestamp" '+%H:%M') $symbol "
-				else
-					sync="$(date -d "$timestamp" '+%d %b %H:%M') $symbol "
-				fi
+	if [[ -n "$oldest" ]]; then
+		ts="${oldest:0:4}-${oldest:4:2}-${oldest:6:2} ${oldest:9:2}:${oldest:11:2}"
+
+		if epoch=$(date -d "$ts" +%s 2>/dev/null); then
+			if (($(date +%s) - epoch > stale_minutes * 60)); then
+				symbol="!"
+			else
+				symbol="✓"
+			fi
+
+			if [[ "${oldest:0:8}" == "$(date +%Y%m%d)" ]]; then
+				sync="$(date -d "@$epoch" '+%H:%M') $symbol "
+			else
+				sync="$(date -d "@$epoch" '+%d %b %H:%M') $symbol "
 			fi
 		fi
 	fi
@@ -261,8 +321,8 @@ main() {
 		_get_mail_sync_status "$@"
 		;;
 
-	--cleanup-maildir-folders)
-		_cleanup_maildir_folders
+	--setup-mail)
+		_setup_mail
 		;;
 
 	--mail-to-task)
