@@ -283,18 +283,31 @@ _mail_sync_account() { # {{{
 	) 9>"$lockfile"
 } # }}}
 
+_write_stamp() { # {{{
+	local file="$1"
+	local tmp="$file.tmp"
+
+	if date '+%Y%m%dT%H%M' >"$tmp" && mv -f -- "$tmp" "$file"; then
+		return 0
+	fi
+
+	rm -f -- "$tmp"
+	return 1
+} # }}}
+
 _sync_mail() { # {{{
 	local requested="${1:-}"
 	local state_dir="$STATE_DIR/mail"
 	local lock_dir="$state_dir/locks"
 	local last_sync_file="$state_dir/last-sync"
-	local tmp_file="$state_dir/last-sync.tmp"
 	local account
 	local pid
 	local status
+	local i
 	local failed=0
 	local -a accounts=()
 	local -a pids=()
+	local -a synced=()
 
 	if [[ -z "$requested" ]]; then
 		accounts+=(gmail gmx)
@@ -315,43 +328,61 @@ _sync_mail() { # {{{
 	mkdir -p -- "$lock_dir" || return 1
 	chmod 700 -- "$state_dir" "$lock_dir" || return 1
 
-	# Remove a stale temporary timestamp, if present.
-	rm -f -- "$tmp_file" || return 1
-
 	# Synchronize accounts in parallel.
 	for account in "${accounts[@]}"; do
 		_mail_sync_account "$account" "$lock_dir" &
 		pids+=("$!")
 	done
 
-	# Every account must complete successfully in this run.
-	for pid in "${pids[@]}"; do
+	# Collect results, remembering which accounts succeeded.
+	for i in "${!pids[@]}"; do
+		pid="${pids[i]}"
+		account="${accounts[i]}"
+
 		if wait "$pid"; then
+			synced+=("$account")
 			continue
 		else
 			status=$?
 		fi
 
 		if ((status == 75)); then
-			printf 'Mail sync skipped: another process holds an account lock\n' >&2
+			printf '%s: skipped, another process holds the lock\n' "$account" >&2
 		else
-			printf 'Mail sync failed for a process (exit %d)\n' \
-				"$status" >&2
+			printf '%s: failed (exit %d)\n' "$account" "$status" >&2
 		fi
 
 		failed=1
 	done
 
-	if ((failed != 0)); then
-		printf 'One or more mail accounts failed or were skipped\n' >&2
+	# Nothing was downloaded, so there is nothing to index.
+	if ((${#synced[@]} == 0)); then
+		printf 'No account synced successfully\n' >&2
 		return 1
 	fi
 
+	if ((failed != 0)); then
+		printf 'Some accounts failed; indexing the ones that succeeded\n' >&2
+	fi
+
 	# Update the local notmuch database (runs the post-new hook).
+	# Serialized, so two parallel runs cannot collide on the DB lock.
 	printf 'notmuch: start\n' >&2
 
-	if notmuch new; then
+	if (
+		flock -w 120 9 || {
+			printf 'notmuch: timed out waiting for lock\n' >&2
+			exit 75
+		}
+		notmuch new
+	) 9>"$lock_dir/notmuch.lock"; then
 		printf 'notmuch: success\n' >&2
+
+		# Per-account stamp: mail is downloaded and indexed.
+		for account in "${synced[@]}"; do
+			_write_stamp "$state_dir/last-sync-$account" ||
+				printf '%s: failed to write timestamp\n' "$account" >&2
+		done
 	else
 		status=$?
 		printf 'notmuch: failed (exit %d)\n' "$status" >&2
@@ -379,16 +410,14 @@ _sync_mail() { # {{{
 		printf 'muchsync: skipped, MINX_REMOTE_SSH_SERVER is not set\n' >&2
 	fi
 
-	# Record completion only after the local steps succeed.
-	if ! date '+%Y%m%dT%H%M' >"$tmp_file"; then
-		printf 'Failed to write synchronization timestamp\n' >&2
-		rm -f -- "$tmp_file"
+	# Global stamp: only when every requested account succeeded.
+	if ((failed != 0)); then
+		printf 'Partial sync: global timestamp not updated\n' >&2
 		return 1
 	fi
 
-	if ! mv -f -- "$tmp_file" "$last_sync_file"; then
+	if ! _write_stamp "$last_sync_file"; then
 		printf 'Failed to update synchronization timestamp\n' >&2
-		rm -f -- "$tmp_file"
 		return 1
 	fi
 
