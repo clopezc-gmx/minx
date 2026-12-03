@@ -142,9 +142,9 @@ _launch_librewolf() { # {{{
 	librewolf
 } # }}}
 
-_launch_reference_file() { # {{{
-	local reference_file="$1"
-	vim "$reference_file"
+_launch_file() { # {{{
+	local file="$1"
+	vim "$file"
 } # }}}
 
 _launch_notes_dir() { # {{{
@@ -224,6 +224,43 @@ user_launcher_custom2() { # {{{
 	passmenu.sh --select-password
 } # }}}
 
+user_launcher_custom3() { # {{{
+	minx_run_or_raise_st \
+		"quicknotes" \
+		"$LNCHR_GEOMETRY_LAPTOP" \
+		_launch_file \
+		"$LNCHR_NOTES_DIR/quicknotes.md"
+
+} # }}}
+
+user_launcher_custom4() { # {{{
+	return
+} # }}}
+
+user_launcher_custom5() { # {{{
+	return
+} # }}}
+
+user_launcher_custom6() { # {{{
+	return
+} # }}}
+
+user_launcher_custom7() { # {{{
+	return
+} # }}}
+
+user_launcher_custom8() { # {{{
+	return
+} # }}}
+
+user_launcher_custom9() { # {{{
+	return
+} # }}}
+
+user_launcher_custom0() { # {{{
+	return
+} # }}}
+
 user_launcher_calendar() { # {{{
 	local class_name="calendar"
 	minx_run_or_raise \
@@ -253,7 +290,7 @@ user_launcher_reference() { # {{{
 	minx_run_or_raise_st \
 		"reference" \
 		"$LNCHR_GEOMETRY_LAPTOP" \
-		_launch_reference_file \
+		_launch_file \
 		"$LNCHR_REFERENCE_FILE"
 } # }}}
 

@@ -121,7 +121,7 @@ main() {
 		minx_require_user_function "$@"
 		;;
 
-	custom1 | custom2)
+	custom1 | custom2 | custom3 | custom4 | custom5 | custom6 | custom7 | custom8 | custom9 | custom0)
 		minx_require_user_function "$@"
 		;;
 

@@ -12,16 +12,16 @@ index 0000000..296e73c
 +*.swp
 diff --git a/commit.txt b/commit.txt
 new file mode 100644
-index 0000000..ff9b764
+index 0000000..ec6eee7
 --- /dev/null
 +++ b/commit.txt
 @@ -0,0 +1 @@
-+44dbc68
++1563572
 diff --git a/config.def.h b/config.def.h
-index cb4cf6b..209024f 100644
+index cb4cf6b..1d97ca4 100644
 --- a/config.def.h
 +++ b/config.def.h
-@@ -1,117 +1,287 @@
+@@ -1,117 +1,305 @@
  /* See LICENSE file for copyright and license details. */
  
 -/* appearance */
@@ -69,9 +69,18 @@ index cb4cf6b..209024f 100644
 +
 +/* Launchers */
 +
-+static const char *launch_calendar[]      = MINX_LAUNCHER("calendar"      );
 +static const char *launch_custom1[]       = MINX_LAUNCHER("custom1"       );
 +static const char *launch_custom2[]       = MINX_LAUNCHER("custom2"       );
++static const char *launch_custom3[]       = MINX_LAUNCHER("custom3"       );
++static const char *launch_custom4[]       = MINX_LAUNCHER("custom4"       );
++static const char *launch_custom5[]       = MINX_LAUNCHER("custom5"       );
++static const char *launch_custom6[]       = MINX_LAUNCHER("custom6"       );
++static const char *launch_custom7[]       = MINX_LAUNCHER("custom7"       );
++static const char *launch_custom8[]       = MINX_LAUNCHER("custom8"       );
++static const char *launch_custom9[]       = MINX_LAUNCHER("custom9"       );
++static const char *launch_custom0[]       = MINX_LAUNCHER("custom0"       );
++
++static const char *launch_calendar[]      = MINX_LAUNCHER("calendar"      );
 +static const char *launch_explorer[]      = MINX_LAUNCHER("file_explorer" );
 +static const char *launch_mail[]          = MINX_LAUNCHER("mail"          );
 +static const char *launch_menu[]          = MINX_LAUNCHER("menu"          );
@@ -213,10 +222,10 @@ index cb4cf6b..209024f 100644
 +/* Key definitions */
 +#define MODKEY Mod4Mask
 +#define TAGKEYS(KEY, TAG) \
-+	{ MODKEY                    , KEY , view       , {.ui = 1 << TAG}} , \
-+	{ MODKEY|ShiftMask          , KEY , toggleview , {.ui = 1 << TAG}} , \
-+	{ MODKEY|Mod1Mask           , KEY , tag        , {.ui = 1 << TAG}} , \
-+	{ MODKEY|Mod1Mask|ShiftMask , KEY , toggletag  , {.ui = 1 << TAG}} ,
++	{ MODKEY                      , KEY , view       , {.ui = 1 << TAG}} , \
++	{ MODKEY|ControlMask          , KEY , toggleview , {.ui = 1 << TAG}} , \
++	{ MODKEY|Mod1Mask             , KEY , tag        , {.ui = 1 << TAG}} , \
++	{ MODKEY|Mod1Mask|ControlMask , KEY , toggletag  , {.ui = 1 << TAG}} ,
 +
 +// A tag is simply a label placed on windows.
 +// A window may have one or more tags.
@@ -349,6 +358,15 @@ index cb4cf6b..209024f 100644
 +    { MODKEY|ShiftMask , XK_0         , spawn , { .v = launch_menu          }  } ,
 +    { MODKEY|ShiftMask , XK_1         , spawn , { .v = launch_custom1       }  } ,
 +    { MODKEY|ShiftMask , XK_2         , spawn , { .v = launch_custom2       }  } ,
++    { MODKEY|ShiftMask , XK_3         , spawn , { .v = launch_custom3       }  } ,
++    { MODKEY|ShiftMask , XK_4         , spawn , { .v = launch_custom4       }  } ,
++    { MODKEY|ShiftMask , XK_5         , spawn , { .v = launch_custom5       }  } ,
++    { MODKEY|ShiftMask , XK_6         , spawn , { .v = launch_custom6       }  } ,
++    { MODKEY|ShiftMask , XK_7         , spawn , { .v = launch_custom7       }  } ,
++    { MODKEY|ShiftMask , XK_8         , spawn , { .v = launch_custom8       }  } ,
++    { MODKEY|ShiftMask , XK_9         , spawn , { .v = launch_custom9       }  } ,
++    { MODKEY|ShiftMask , XK_0         , spawn , { .v = launch_custom0       }  } ,
++
 +    { MODKEY|ShiftMask , XK_Delete    , spawn , { .v = launch_qb_profile4   }  } ,
 +    { MODKEY|ShiftMask , XK_End       , spawn , { .v = launch_qb_profile2   }  } ,
 +    { MODKEY|ShiftMask , XK_Escape    , spawn , { .v = launch_qb_profiles   }  } ,
