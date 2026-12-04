@@ -26,24 +26,10 @@ LOGFILE="$LOGS_DIR/sleep_post.log"
 # Helpers
 #=================================================================================
 
-_cleanup() {
-	hh_printmsg "=> Run cleanup"
-
-	local mail_lock="$HOME/.cache/mail-update.lock"
-
-	if [[ -d "$mail_lock" ]]; then
-		rm -rf -- "$mail_lock"
-		hh_printmsg "Removed $(basename "$mail_lock")"
-	fi
-
-	if [ -n "$DISPLAY" ]; then
-		"$HOME/.xsetroot.sh" timew &
-	fi
-
-}
-
 _actions() {
-	_cleanup
+	ssync.sh mail &
+	ssync.sh taskwarrior &
+	ssync.sh passwords &
 }
 
 #=================================================================================
