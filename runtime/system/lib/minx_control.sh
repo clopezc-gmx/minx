@@ -437,7 +437,7 @@ minx_lockscreen() { # {{{
 		fi
 		;;
 
-	lock_now)
+	lock-now)
 		_require xset || return 1
 
 		xset dpms force off >/dev/null 2>&1 || {

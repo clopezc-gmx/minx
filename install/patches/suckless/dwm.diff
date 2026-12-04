@@ -18,7 +18,7 @@ index 0000000..ec6eee7
 @@ -0,0 +1 @@
 +1563572
 diff --git a/config.def.h b/config.def.h
-index cb4cf6b..1d97ca4 100644
+index cb4cf6b..fe575e1 100644
 --- a/config.def.h
 +++ b/config.def.h
 @@ -1,117 +1,305 @@
@@ -52,7 +52,7 @@ index cb4cf6b..1d97ca4 100644
 +static const char *control_brightness_up[]     = MINX_CONTROL("brightness" , "inc"         );
 +static const char *control_display[]           = MINX_CONTROL("display"    , ""            );
 +static const char *control_keyboard[]          = MINX_CONTROL("keyboard"   , ""            );
-+static const char *control_lock_screen[]       = MINX_CONTROL("lockscreen" , "lock"        );
++static const char *control_lock_screen[]       = MINX_CONTROL("lockscreen" , "lock-now"    );
 +static const char *control_media_next[]        = MINX_CONTROL("media"      , "next"        );
 +static const char *control_media_play_pause[]  = MINX_CONTROL("media"      , "play-pause"  );
 +static const char *control_media_previous[]    = MINX_CONTROL("media"      , "previous"    );
