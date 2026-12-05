@@ -27,17 +27,9 @@ LOGFILE="$LOGS_DIR/sleep_pre.log"
 # Helpers
 #=================================================================================
 
-_lockscreen() {
-	hh_printmsg "=> Run lockscreen"
-
-	minx-lockscreen || {
-		hh_printmsg "=> Warning: lockscreen failed"
-		return 0
-	}
-}
-
 _actions() {
-	_lockscreen
+	hh_printmsg "=> Run lockscreen"
+	"$MINX_INSTALLATION_DIR/runtime/user/scripts/lockscreen.sh"
 }
 
 #=================================================================================
@@ -49,7 +41,7 @@ main() {
 
 	hh_printmsg "=> Run actions pre $action"
 
-	_actions "$action"
+	_actions
 
 	hh_printmsg "=> Done"
 }
