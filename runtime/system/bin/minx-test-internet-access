@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# minx-has-internet-access.sh - Test whether this Linux machine is connected to the internet or not.
+#
+# Checks (in order):
+#   1. Network reachability via ping to public IPs (no DNS needed)
+#   2. DNS resolution
+#   3. HTTP(S) access
+#
+# Exit codes:
+#   0 = fully online
+#   1 = no connectivity at all
+#   2 = IP reachable but DNS fails
+#   3 = IP + DNS work but HTTP(S) fails (e.g. captive portal / proxy / firewall)
+#
+# Usage: ./check_internet.sh [-q]    (-q = quiet, only use exit code)
+
+QUIET=0
+[[ "$1" == "-q" ]] && QUIET=1
+
+PING_HOSTS=("1.1.1.1" "8.8.8.8" "9.9.9.9")
+DNS_HOST="example.com"
+HTTP_URL="https://example.com"
+TIMEOUT=3
+
+say() { [[ $QUIET -eq 0 ]] && echo -e "$1"; }
+ok()   { say "  [ OK ] $1"; }
+fail() { say "  [FAIL] $1"; }
+
+say "Checking internet connectivity..."
+
+# 1. Ping public IPs
+ip_ok=0
+for host in "${PING_HOSTS[@]}"; do
+    if ping -c 1 -W "$TIMEOUT" "$host" >/dev/null 2>&1; then
+        ok "Ping to $host"
+        ip_ok=1
+        break
+    else
+        fail "Ping to $host"
+    fi
+done
+
+if [[ $ip_ok -eq 0 ]]; then
+    say "\nResult: OFFLINE (no route to the internet)"
+    exit 1
+fi
+
+# 2. DNS resolution
+dns_ok=0
+if command -v getent >/dev/null 2>&1; then
+    getent hosts "$DNS_HOST" >/dev/null 2>&1 && dns_ok=1
+elif command -v nslookup >/dev/null 2>&1; then
+    nslookup "$DNS_HOST" >/dev/null 2>&1 && dns_ok=1
+elif command -v host >/dev/null 2>&1; then
+    host "$DNS_HOST" >/dev/null 2>&1 && dns_ok=1
+fi
+
+if [[ $dns_ok -eq 1 ]]; then
+    ok "DNS resolution ($DNS_HOST)"
+else
+    fail "DNS resolution ($DNS_HOST)"
+    say "\nResult: PARTIAL (network reachable, but DNS is not working)"
+    exit 2
+fi
+
+# 3. HTTP(S) request
+http_ok=0
+if command -v curl >/dev/null 2>&1; then
+    curl -fsS --max-time "$TIMEOUT" -o /dev/null "$HTTP_URL" 2>/dev/null && http_ok=1
+elif command -v wget >/dev/null 2>&1; then
+    wget -q --timeout="$TIMEOUT" --spider "$HTTP_URL" 2>/dev/null && http_ok=1
+else
+    say "  [SKIP] HTTP check (neither curl nor wget installed)"
+    http_ok=1
+fi
+
+if [[ $http_ok -eq 1 ]]; then
+    ok "HTTP(S) request ($HTTP_URL)"
+    say "\nResult: ONLINE"
+    exit 0
+else
+    fail "HTTP(S) request ($HTTP_URL)"
+    say "\nResult: PARTIAL (check for a captive portal, proxy, or firewall)"
+    exit 3
+fi
