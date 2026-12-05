@@ -14,6 +14,7 @@ fi
 # Configuration
 #=================================================================================
 
+source "/etc/profile.d/minx_profile.sh"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../lib/hooks_helper.sh"
 
