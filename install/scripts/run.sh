@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # set -x
 
-option=1
+option=$1
 
 case $option in
 1)
@@ -55,7 +55,7 @@ case $option in
 	./06_user_build_external.sh --taskwarrior
 	./06_user_build_external.sh --timewarrior
 	./06_user_build_external.sh --pdfjs
-	./06_user_build_external.sh --qutebrowser
+	./06_user_build_external.sh --languagetool
 	;;
 
 5)
@@ -64,7 +64,7 @@ case $option in
 	./07_root_install_user_builds.sh --taskwarrior
 	./07_root_install_user_builds.sh --timewarrior
 	./07_root_install_user_builds.sh --pdfjs
-	./07_root_install_user_builds.sh --qutebrowser
+	./07_root_install_user_builds.sh --languagetool
 	;;
 
 6)
@@ -75,7 +75,7 @@ case $option in
 	./08_user_setup.sh --install-mime-types
 	./08_user_setup.sh --init-mail
 	./08_user_setup.sh --install-services
-	./08_user_setup.sh --get-vim-vundle
+	./08_user_setup.sh --install-vim-vundle
 
 	./09_inspect_user_services.sh >inspect_user_services.txt
 	;;
