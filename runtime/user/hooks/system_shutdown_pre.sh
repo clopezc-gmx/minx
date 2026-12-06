@@ -24,26 +24,6 @@ mkdir -p "$LOGS_DIR"
 LOGFILE="$LOGS_DIR/shutdown_pre.log"
 
 #=================================================================================
-# Helpers
-#=================================================================================
-
-_stop_time_tracking() {
-	local action="$1"
-
-	hh_printmsg "=> Stop tracking"
-
-	TT_TTY="/dev/stderr" \
-		"$HOME/.local/bin/ta" \
-		stop_before_system_shutdown "now" @@ " -- system-$action"
-}
-
-_actions() {
-	local action="$1"
-
-	_stop_time_tracking "$action"
-}
-
-#=================================================================================
 # Main
 #=================================================================================
 
@@ -54,7 +34,11 @@ main() {
 
 	case "$action" in
 	shutdown | reboot | poweroff | halt)
-		_actions "$action"
+
+		# Stop tracking
+		hh_printmsg "=> Stop tracking"
+		TT_TTY="/dev/stderr" "$HOME/.local/bin/ta" stop_before_system_shutdown "now" @@ " -- system-$action"
+
 		;;
 
 	*)
