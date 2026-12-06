@@ -1,6 +1,6 @@
 # commits
 
-commit_ctags=b08aafeb1
+commit_ctags=1b8447524
 url_ctags=https://github.com/universal-ctags/ctags.git
 
 commit_dwm=1563572
@@ -27,13 +27,13 @@ url_linux_a11y_sound_theme=https://github.com/coffeeking/linux-a11y-sound-theme.
 commit_st=fdaadd5
 url_st=https://git.suckless.org/st
 
-commit_taskwarrior=f4dbc9ef4
+commit_taskwarrior=6bf22f7a3
 url_taskwarrior=https://github.com/GothenburgBitFactory/taskwarrior.git
 
-commit_timewarrior=e77c90ab4
+commit_timewarrior=f581936bc
 url_timewarrior=https://github.com/GothenburgBitFactory/timewarrior.git
 
-commit_vim=bd49a0b5f
+commit_vim=76a14c7ff
 url_vim=https://github.com/vim/vim.git
 
 commit_vim_vundle=5548a1a
@@ -69,26 +69,26 @@ url_go=https://go.dev/dl/
 version_nvm=v0.41.0
 url_nvm=https://raw.githubusercontent.com/nvm-sh/nvm
 
-version_nodejs=26.13.1
+version_nodejs=26.14.0
 
-version_shfmt=v3.14.1
+version_shfmt=v3.15.0
 
 version_calix=0.10.0
 url_calix=https://github.com/ianswope/calix/releases
 
 # pipx packages
 
-version_pipx_black=26.10.1
+version_pipx_black=26.12.0
 version_pipx_flake8=7.5.0
 version_pipx_isort=9.0.2
 version_pipx_mypy=2.4.1
 version_pipx_pre_commit=4.7.0
 version_pipx_proselint=0.16.0
 version_pipx_pycln=2.6.1
-version_pipx_pylint=4.1.4
+version_pipx_pylint=4.1.5
+version_pipx_ranger_fm=1.9.4
 version_pipx_shellcheck_py=0.11.0.1
-version_pipx_vale=3.28.1.0
+version_pipx_vale=3.29.0.0
 version_pipx_vdirsyncer=0.21.0
 version_pipx_yamllint=1.38.0
-version_pipx_yt_dlp=2026.10.26
-version_pipx_ranger_fm=1.9.4
+version_pipx_yt_dlp=2026.12.6
