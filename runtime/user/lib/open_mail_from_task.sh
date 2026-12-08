@@ -74,8 +74,15 @@ open_task_mail() {
 		printf '%s\n' \
 			"ERROR: No account token (ma_<acct>) found in task description" >&2
 		return 1
-	else
-		mail_account="${ma_token#ma_}"
+	fi
+
+	# The token is fixed-width: short names are padded with "_" (ma_work_).
+	mail_account="${ma_token#ma_}"
+	mail_account="${mail_account%"${mail_account##*[!_]}"}"
+
+	if [[ -z "$mail_account" ]]; then
+		printf '%s\n' "ERROR: Account token has no account name" >&2
+		return 1
 	fi
 
 	_log "mail_account=$mail_account"

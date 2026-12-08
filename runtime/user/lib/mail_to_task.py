@@ -13,6 +13,9 @@ Normalization strategy:
 Task description (short, human-first):
   [ma_<acct>] mh_<hash> <subject>
 
+The account token is fixed-width (8 characters by default, e.g. ma_gmail):
+longer names are truncated, shorter ones are padded with "_".
+
 Task annotations:
   mid:<raw-message-id>
   from:<decoded-from>
@@ -85,9 +88,14 @@ def build_hash_lookup_token(message_id: str, length: int = 10) -> str:
     return f"mh_{b32[:length]}"
 
 
-def build_account_token(account: str) -> str:
+def build_account_token(account: str, length: int = 8) -> str:
+    """Return a fixed-width token: ma_<name>, truncated/padded to `length`."""
+    prefix = "ma_"
+    width = max(1, length - len(prefix))
     safe = re.sub(r"[^A-Za-z0-9]+", "_", account or "").strip("_").lower()
-    return f"ma_{safe}" if safe else ""
+    if not safe:
+        return ""
+    return prefix + safe[:width].ljust(width, "_")
 
 
 def task_base_args() -> list[str]:
@@ -175,7 +183,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("-a", "--account")
     p.add_argument("--no-edit", action="store_true")
     p.add_argument("--hash-len", type=int, default=10)
-    p.add_argument("--subject-len", type=int, default=55)
+    p.add_argument("--acct-len", type=int, default=8)
+    p.add_argument("--subject-len", type=int, default=130)
     return p.parse_args(argv)
 
 
@@ -183,7 +192,7 @@ def main(argv: list[str]) -> int:
     args = parse_args(argv)
 
     account = args.account or args.account_positional or ""
-    account_token = build_account_token(account)
+    account_token = build_account_token(account, length=args.acct_len)
 
     email_message = email.message_from_binary_file(sys.stdin.buffer)
 
@@ -210,7 +219,7 @@ def main(argv: list[str]) -> int:
     subject_short = truncate(subject, max(10, args.subject_len))
 
     if account_token:
-        description = f"{account_token} {lookup_token} {subject_short}"
+        description = f"{account_token} {lookup_token} | {subject_short}"
     else:
         description = f"{lookup_token} {subject_short}"
 
