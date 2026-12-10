@@ -10,23 +10,29 @@
 #     exit status explicitly.
 #   * Never enable `set -x`: it would write credentials to the log.
 #   * PATH is taken from the environment (keepassmenu.sh must be on it).
+#   * Anything that daemonizes (ssh -f, ...) must be started with 200>&-
+#     so it does not inherit, and keep holding, the per-sync lock.
 set -euo pipefail
 
-# shellcheck source=/dev/null
-source /etc/profile.d/minx_profile.sh
-
-if [[ $MINX_INSTALLATION_TYPE != "desktop" ]]; then
-	printf '\n%s\n' "=> [$MINX_INSTALLATION_TYPE installation] -- Does not include \"$(basename "$0")\""
-	return 0
-fi
-
 # Refuse xtrace: it would leak secrets into the terminal and the log.
+# This runs BEFORE the profile is sourced, so the profile is not traced.
 case "$-" in
 *x*)
 	printf '%s\n' "ssync.sh: refusing to run with xtrace enabled" >&2
 	exit 1
 	;;
 esac
+
+# The profile is not written for `set -u`; relax it only while sourcing.
+set +u
+# shellcheck source=/dev/null
+source /etc/profile.d/minx_profile.sh
+set -u
+
+if [[ "${MINX_INSTALLATION_TYPE:-}" != "desktop" ]]; then
+	printf '\n%s\n' "=> [${MINX_INSTALLATION_TYPE:-unknown} installation] -- Does not include \"$(basename "$0")\""
+	exit 0
+fi
 
 # Syncs can contain credentials and personal information.
 # Keep newly-created state, lock and log files private.
@@ -46,7 +52,6 @@ DRY_RUN="${DRY_RUN:-0}"
 
 # Taskwarrior tunnel state (used by the EXIT trap).
 TW_TUNNEL_OWNED=0
-TW_SOCK=""
 TW_ALIAS=""
 
 if ((EUID == 0)); then
@@ -126,9 +131,11 @@ _rotate_log() { # {{{
 } # }}}
 
 _cleanup() { # {{{
-	# Close the Taskwarrior tunnel only if this process started it.
-	if ((TW_TUNNEL_OWNED == 1)) && [[ -n "$TW_SOCK" ]]; then
-		ssh -S "$TW_SOCK" -O exit "$TW_ALIAS" >/dev/null 2>&1 || true
+	# Close the Taskwarrior SSH master only if this process started it.
+	# (Needs ControlMaster/ControlPath in ~/.ssh/config, the same setup that
+	# `ssh -O check` relies on; otherwise this is a harmless no-op.)
+	if ((TW_TUNNEL_OWNED == 1)) && [[ -n "$TW_ALIAS" ]]; then
+		ssh -O exit "$TW_ALIAS" >/dev/null 2>&1 || true
 	fi
 } # }}}
 
@@ -153,7 +160,6 @@ _git_sync() { # {{{
 # ---------------------------------------------------------------------------
 
 _sync_passwords() { # {{{
-	_require_env MINX_USER_DOCUMENTS_DIR || return 1
 	_require_commands git || return 1
 
 	_git_sync "$HOME/.password-store/"
@@ -189,9 +195,10 @@ _sync_documents() { # {{{
 # Taskwarrior
 # ---------------------------------------------------------------------------
 
-# Start (or reuse) an SSH tunnel managed through a private control socket,
-# so we only ever talk to a tunnel WE created, not to any process that
-# happens to listen on the port.
+# Start (or reuse) the SSH connection configured in ~/.ssh/config for this
+# alias (it is expected to provide the LocalForward for the sync port).
+# TW_TUNNEL_OWNED records whether WE started it, so _cleanup only closes
+# a master that this run created.
 _taskwarrior_start_tunnel() {
 	local ssh_alias="$1"
 	local local_port="$2"
@@ -212,27 +219,25 @@ _taskwarrior_start_tunnel() {
 
 	printf 'Starting SSH master: %s\n' "$ssh_alias" >&2
 
-	ssh -f -N "$ssh_alias" || return 1
+	# 200>&-: the forked background master must not inherit the sync lock,
+	# or every later "ssync.sh taskwarrior" would report "already running".
+	ssh -f -N "$ssh_alias" 200>&- || return 1
 
-	TW_TUNNEL_OWNED=0
+	TW_TUNNEL_OWNED=1
+	TW_ALIAS="$ssh_alias"
 }
 
 _sync_taskwarrior() { # {{{
-	# set -x
 	_require_env MINX_REMOTE_SSH_SERVER || return 1
 	_require_commands task ssh lsof keepassmenu.sh || return 1
 
 	local ssh_alias="$MINX_REMOTE_SSH_SERVER"
 	local local_port=8080
-	local remote_port=8080
 	local client_id=""
 	local secret=""
 	local status=0
 
-	_taskwarrior_start_tunnel \
-		"$ssh_alias" \
-		"$local_port" \
-		"$remote_port" || return 1
+	_taskwarrior_start_tunnel "$ssh_alias" "$local_port" || return 1
 
 	client_id="$(keepassmenu.sh --get-username personal/taskwarrior)" ||
 		return 1
@@ -400,7 +405,7 @@ _sync_mail() { # {{{
 				exit 0
 			fi
 
-			if muchsync --nonew "$MINX_REMOTE_SSH_SERVER"; then
+			if muchsync --nonew "$MINX_REMOTE_SSH_SERVER" 9>&-; then
 				printf 'muchsync: success\n' >&2
 			else
 				printf 'muchsync: failed (exit %d)\n' "$?" >&2
@@ -667,7 +672,9 @@ _run_and_log() { # {{{
 
 	# The sync runs as a separate process; its output goes to stderr and is
 	# appended to the log. stdout stays reserved for the final log path.
-	"${BASH:-bash}" "$SELF" --exec "$name" "$@" 2>&1 |
+	# 200>&-: the sync child never needs the dispatcher's lock, and a
+	# daemonized ssh ControlMaster must not inherit and keep it.
+	"${BASH:-bash}" "$SELF" --exec "$name" "$@" 200>&- 2>&1 |
 		tee -a "$logfile" >&2 || status="${PIPESTATUS[0]}"
 	status="${status:-0}"
 
