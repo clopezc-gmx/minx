@@ -2,6 +2,10 @@
 set -euo pipefail
 # set -x
 
+#
+# open_mail_from_task.sh
+#
+
 DEBUG="${DEBUG:-0}"
 
 if [[ "$DEBUG" != "0" && "$DEBUG" != "1" ]]; then
@@ -184,7 +188,7 @@ open_task_mail() {
 		# First try the normalized ID.
 		if thread_raw="$(
 			_nm search \
-				--output=threads \
+				--exclude=false --output=threads \
 				--limit=1 \
 				-- "id:\"$message_id\""
 		)"; then
@@ -200,7 +204,7 @@ open_task_mail() {
 		if [[ -z "$thread_raw" ]]; then
 			if thread_raw="$(
 				_nm search \
-					--output=threads \
+					--exclude=false --output=threads \
 					--limit=1 \
 					-- "id:\"<$message_id>\""
 			)"; then
