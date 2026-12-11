@@ -409,12 +409,20 @@ def fold(line: str) -> bytes:
     return b"\r\n ".join(parts)
 
 
+def event_uid(mid: str) -> str:
+    """Same mail, same UID. Without a Message-ID, a random one."""
+    if mid:
+        return f"{uuid.uuid5(uuid.NAMESPACE_URL, 'mid:' + mid)}@minx"
+    return f"{uuid.uuid4()}@minx"
+
+
 def build_ics(
     title: str,
     when: datetime | date,
     duration: timedelta,
     location: str,
     description: str,
+    uid: str,
 ) -> bytes:
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = [
@@ -422,7 +430,7 @@ def build_ics(
         "VERSION:2.0",
         "PRODID:-//minx//mail_to_event//EN",
         "BEGIN:VEVENT",
-        f"UID:{uuid.uuid4()}@minx",
+        f"UID:{uid}",
         f"DTSTAMP:{stamp}",
     ]
     if isinstance(when, datetime):
@@ -471,12 +479,63 @@ def import_invitations(blobs: list[bytes]) -> int:
 # ---------------------------------------------------------------------------
 
 
+def notice(message: str) -> None:
+    """Print a message and wait for Enter on the terminal (no exit)."""
+    print(message, file=sys.stderr)
+    try:
+        with open("/dev/tty", "r+b", buffering=0) as tty:
+            tty.write(b"Press Enter to continue. ")
+            tty.readline()
+    except OSError:
+        pass
+
+
+INDEX_FILE = LOG_FILE.with_name("mail_to_event.index")
+
+
+def event_exists(mid: str) -> str:
+    """Summary of the event created from this mail, or "".
+
+    Reads our own index (mid<TAB>summary), written after each successful
+    import. It does not depend on khal's search. If you delete the event in
+    khal, remove its line from the index or run with --force."""
+    if not mid:
+        return ""
+    try:
+        with open(INDEX_FILE, encoding="utf-8") as f:
+            for line in f:
+                key, _, summary = line.rstrip("\n").partition("\t")
+                if key == mid:
+                    return summary
+    except OSError:
+        pass
+    return ""
+
+
+def remember_event(mid: str, summary: str) -> None:
+    """Record that an event exists for this mail; never fail because of it."""
+    if not mid:
+        return
+    try:
+        INDEX_FILE.parent.mkdir(parents=True, exist_ok=True)
+        with open(INDEX_FILE, "a", encoding="utf-8") as f:
+            f.write(f"{mid}\t{summary}\n")
+    except OSError:
+        pass
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser()
     p.add_argument(
         "--no-invite",
         action="store_true",
         help="ignore calendar parts and use the editor template",
+    )
+    p.add_argument(
+        "--force",
+        action="store_true",
+        help="create the event even if one for this mail already exists "
+        "(same UID, so khal updates it instead of adding a second one)",
     )
     args = p.parse_args(argv)
 
@@ -499,6 +558,14 @@ def main(argv: list[str]) -> int:
     subject = collapse(str(msg.get("Subject") or "")) or "(no subject)"
     sender = collapse(str(msg.get("From") or ""))
     mid = message_id(msg)
+    existing = "" if args.force else event_exists(mid)
+    if existing:
+        notice(
+            "An event was already created from this email:\n"
+            f"  {existing}\n"
+            "Nothing created (use --force to update it)."
+        )
+        return 0
     cals = calendars()
 
     text = body_text(msg)
@@ -546,7 +613,9 @@ def main(argv: list[str]) -> int:
         for part in (f"From: {sender}", f"mid:{mid}" if mid else "", body_excerpt(msg))
         if part
     )
-    ics = build_ics(title, when, duration, fields.get("location", ""), description)
+    ics = build_ics(
+        title, when, duration, fields.get("location", ""), description, event_uid(mid)
+    )
 
     with tempfile.NamedTemporaryFile(suffix=".ics", delete=False) as f:
         f.write(ics)
@@ -566,6 +635,7 @@ def main(argv: list[str]) -> int:
     if result.returncode != 0:
         fail(f"khal import failed: {(result.stderr or result.stdout).strip()}")
 
+    remember_event(mid, f"{fields['when']} {title}")
     print("Created khal event.", file=sys.stderr)
     return 0
 
