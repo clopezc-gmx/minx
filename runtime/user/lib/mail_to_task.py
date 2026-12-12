@@ -1,35 +1,25 @@
 #!/usr/bin/env python3
 """
-mail_to_task.py
+mail_to_task.py - turn an email (stdin) into a Taskwarrior task:
+project:<project-name>, +email, +ma-<acct>.
 
-Reads an email from stdin and creates a Taskwarrior task (project:email)
-unless a pending task for this Message-ID already exists (based on the
-mh_<hashprefix> lookup token).
+Skipped if a pending task with the same <hash> token already exists.
 
-Normalization strategy:
-- Store ONE canonical Message-ID reference as an annotation:   mid:<raw-message-id>
-- Store ONE short, stable lookup token in the description:     mh_<hashprefix>
+Description:  <hash> | <subject>        (emoji removed; --keep-emoji keeps them)
+Annotations:  mid:<message-id>, from:<sender>
+Tags:         DEFAULT_TAGS (+email) and +ma-<acct>; never shown in the editor
 
-Task description (short, human-first):
-  ma_<acct> mh_<hash> | <subject>
+The task is created in ONE "task import" call; the stored description is read
+back and any difference is reported on stderr.
 
-The account token is fixed-width (8 characters by default, e.g. ma_gmail):
-longer names are truncated, shorter ones are padded with "_".
-
-Task annotations:
-  mid:<raw-message-id>
-  from:<decoded-from>
-
-The task and its annotations are created in ONE "task import" call, so the
-description is never rewritten after it is stored. After creation the
-description is read back and compared; a difference is reported on stderr.
-
-Optionally opens $VISUAL / $EDITOR (fallback: vim) on the terminal to edit
-the description. The message arrives on stdin, so the editor is attached to
-/dev/tty instead.
-
-Only PENDING tasks count as duplicates: if the earlier task for the same
-mail is completed, mailing it into a task again creates a new one.
+Editor ($VISUAL / $EDITOR / vim, attached to /dev/tty):
+  <hash> | <subject> | +<++>:
+Replace <++> with the project, as the last word:
+  +name:             one level, trailing ":"
+  +main:sub[:sub2]  several levels, no trailing ":"
+Levels may contain letters, numbers, "-" and "_"; the project is stored as
+typed (name, main:sub). Tag deleted: default project. Invalid tag or untouched
+<++>: the editor reopens with the error on top ("# " lines are ignored).
 """
 
 from __future__ import annotations
@@ -37,6 +27,7 @@ from __future__ import annotations
 import argparse
 import base64
 import email
+import email.policy
 import hashlib
 import json
 import os
@@ -47,49 +38,110 @@ import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
-from email.header import decode_header, make_header
 from email.message import Message
 
-DEBUG = False
+# Project used when the editor text has no project tag.
+DEFAULT_PROJECT = "email"
 
-# Attributes added to every new task (JSON keys, as used by "task import").
-TASK_DEFAULTS: dict[str, str] = {"project": "email"}
+# Taskwarrior tags added to every new task (not shown in the editor).
+DEFAULT_TAGS: list[str] = ["email"]
 
-
-def debug_log(message: str) -> None:
-    if DEBUG:
-        print(message, file=sys.stderr)
-
-
-def collapse_whitespace(text: str | None) -> str:
-    return re.sub(r"\s+", " ", (text or "")).strip()
+# Project tag in the editor: placeholder to fill in, and the allowed level syntax.
+PROJECT_PLACEHOLDER = "<++>"
+PROJECT_TAG_TEMPLATE = f"+{PROJECT_PLACEHOLDER}:"
+PROJECT_LEVEL_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
-def strip_non_bmp(text: str) -> str:
-    """Remove characters above U+FFFF (emoji etc.), then tidy whitespace."""
-    return collapse_whitespace("".join(c for c in text if ord(c) <= 0xFFFF))
+def collapse_whitespace(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def decode_email_header(header_value: str | None) -> str:
-    if not header_value:
-        return ""
-    try:
-        return str(make_header(decode_header(header_value)))
-    except Exception:
-        return str(header_value)
+# Emoji and friends: everything above U+FFFF, the misc-symbols/dingbats blocks,
+# variation selector-16 and the zero-width joiner.
+EMOJI_RE = re.compile("[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F\u200D]")
+
+
+def remove_emoji(text: str) -> str:
+    """Remove emoji, then tidy whitespace."""
+    return collapse_whitespace(EMOJI_RE.sub("", text))
+
+
+def strip_trailing_separator(text: str) -> str:
+    """Remove whitespace and one trailing '|' left over from the project tag."""
+    return re.sub(r"\s*\|?\s*$", "", text)
+
+
+def parse_project_tag(tag: str) -> tuple[str | None, str | None]:
+    """Validate a project tag; return (project, error).
+
+    One level:   '+name:'      (trailing ':' required)  -> 'name'
+    Two or more: '+a:b:c'      (NO trailing ':')        -> 'a:b:c'
+    The ':' between levels is kept in the stored project.
+    """
+    body = tag[1:]
+    has_trailing_colon = body.endswith(":")
+    levels = (body[:-1] if has_trailing_colon else body).split(":")
+
+    if len(levels) > 1 and has_trailing_colon:
+        return None, (
+            f"multi-level project tag {tag!r} must not end with ':' "
+            "(use +a:b, not +a:b:)"
+        )
+    if len(levels) == 1 and not has_trailing_colon:
+        return None, (
+            f"project tag {tag!r} must end with ':' for a single level (+name:), "
+            "or have several levels without a trailing ':' (+a:b)"
+        )
+
+    for level in levels:
+        if not PROJECT_LEVEL_RE.fullmatch(level):
+            return None, (
+                f"invalid project name {level!r} in {tag!r}: "
+                "only letters, numbers, '-' and '_' are allowed"
+            )
+    return ":".join(levels), None
+
+
+def split_project_tag(text: str) -> tuple[str, str | None, str | None]:
+    """Split the editor text into (description, project, error).
+
+    The project tag is whatever follows the last '|' if that starts with '+'
+    (so '+bad name:' is caught), otherwise the last word if it starts with '+'.
+    - No tag: project is None, no error (the default project is used).
+    - Invalid tag, including the untouched placeholder: error is set.
+    """
+    head, sep, tail = text.rpartition("|")
+    tail = tail.strip()
+    if sep and tail.startswith("+"):
+        tag, description = tail, head.strip()
+    else:
+        head, _, last = text.rpartition(" ")
+        if not last.startswith("+"):
+            return strip_trailing_separator(text), None, None
+        tag, description = last, strip_trailing_separator(head)
+
+    if PROJECT_PLACEHOLDER in tag:
+        return description, None, (
+            f"project tag {tag!r} still contains the placeholder "
+            f"{PROJECT_PLACEHOLDER}: replace it with a project name"
+        )
+
+    if re.search(r"\s", tag):
+        return description, None, f"project tag {tag!r} must not contain spaces"
+
+    project, error = parse_project_tag(tag)
+    return description, project, error
 
 
 def truncate(text: str, max_len: int) -> str:
-    t = collapse_whitespace(text)
-    if len(t) <= max_len:
-        return t
-    return t[: max_len - 1] + "…"
+    if len(text) <= max_len:
+        return text
+    return text[: max_len - 1] + "…"
 
 
 def run_command(
     arguments: list[str], stdin_text: str | None = None
 ) -> subprocess.CompletedProcess[str]:
-    debug_log(f"Running: {arguments}")
     return subprocess.run(
         arguments,
         text=True,
@@ -115,17 +167,13 @@ def extract_message_id(email_message: Message) -> str:
 def build_hash_lookup_token(message_id: str, length: int = 10) -> str:
     digest = hashlib.sha256(message_id.encode("utf-8")).digest()
     b32 = base64.b32encode(digest).decode("ascii").rstrip("=").lower()
-    return f"mh_{b32[:length]}"
+    return b32[:length]
 
 
-def build_account_token(account: str, length: int = 8) -> str:
-    """Return a fixed-width token: ma_<name>, truncated/padded to `length`."""
-    prefix = "ma_"
-    width = max(1, length - len(prefix))
-    safe = re.sub(r"[^A-Za-z0-9]+", "_", account or "").strip("_").lower()
-    if not safe:
-        return ""
-    return prefix + safe[:width].ljust(width, "_")
+def build_account_tag(account: str) -> str:
+    """Return the Taskwarrior tag for the mail account: 'gmx' -> 'ma-gmx'."""
+    safe = re.sub(r"[^A-Za-z0-9]+", "-", account or "").strip("-").lower()
+    return f"ma-{safe}" if safe else ""
 
 
 def task_base_args() -> list[str]:
@@ -133,7 +181,9 @@ def task_base_args() -> list[str]:
 
 
 def pending_task_ids(lookup_token: str) -> list[str]:
-    result = run_command(task_base_args() + ["status:pending", lookup_token, "ids"])
+    result = run_command(
+        task_base_args() + ["status:pending", f"description.has:{lookup_token}", "ids"]
+    )
 
     # Taskwarrior exits 1 when the filter matches nothing.
     if result.returncode not in (0, 1):
@@ -144,7 +194,12 @@ def pending_task_ids(lookup_token: str) -> list[str]:
     return result.stdout.strip().split()
 
 
-def create_task_with_annotations(description: str, annotations: list[str]) -> None:
+def create_task_with_annotations(
+    description: str,
+    annotations: list[str],
+    project: str | None = None,
+    tags: list[str] | None = None,
+) -> None:
     """Create the task and its annotations in a single "task import" call."""
     now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
@@ -153,12 +208,12 @@ def create_task_with_annotations(description: str, annotations: list[str]) -> No
         "status": "pending",
         "entry": now,
         "description": description,
-        **TASK_DEFAULTS,
+        "tags": list(dict.fromkeys([*DEFAULT_TAGS, *(tags or [])])),
     }
+    if project:
+        task["project"] = project
 
-    notes = [note for note in annotations if note]
-    if notes:
-        task["annotations"] = [{"entry": now, "description": n} for n in notes]
+    task["annotations"] = [{"entry": now, "description": a} for a in annotations]
 
     result = run_command(
         task_base_args() + ["import"],
@@ -172,7 +227,10 @@ def create_task_with_annotations(description: str, annotations: list[str]) -> No
 
 def verify_stored_description(lookup_token: str, expected: str) -> None:
     """Read the description back and warn if it is not what was sent."""
-    result = run_command(task_base_args() + ["status:pending", lookup_token, "export"])
+    result = run_command(
+        task_base_args()
+        + ["status:pending", f"description.has:{lookup_token}", "export"]
+    )
     if result.returncode != 0:
         print(
             "Warning: could not read the task back for verification.", file=sys.stderr
@@ -195,12 +253,15 @@ def verify_stored_description(lookup_token: str, expected: str) -> None:
         )
 
 
-def edit_in_editor(initial_text: str) -> str:
+def edit_in_editor(initial_text: str, header: str | None = None) -> str:
+    """Edit text in $VISUAL/$EDITOR. Lines starting with '# ' are ignored."""
     editor = shlex.split(os.environ.get("VISUAL") or os.environ.get("EDITOR") or "vim")
 
     fd, path = tempfile.mkstemp(prefix="mail_to_task_", suffix=".txt")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
+            if header:
+                f.write(f"# {header}\n# Lines starting with '# ' are ignored.\n")
             f.write(initial_text.rstrip() + "\n")
 
         # stdin carries the message (a pipe or a file, already at EOF), so
@@ -219,7 +280,8 @@ def edit_in_editor(initial_text: str) -> str:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             edited = f.read()
 
-        return collapse_whitespace(edited)
+        lines = [ln for ln in edited.splitlines() if not ln.startswith("# ")]
+        return collapse_whitespace(" ".join(lines))
     finally:
         try:
             os.unlink(path)
@@ -233,12 +295,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("-a", "--account")
     p.add_argument("--no-edit", action="store_true")
     p.add_argument(
-        "--strip-non-bmp",
+        "--keep-emoji",
         action="store_true",
-        help="remove characters above U+FFFF (emoji) from the description",
+        help="do not remove emoji from the subject and sender",
     )
     p.add_argument("--hash-len", type=int, default=10)
-    p.add_argument("--acct-len", type=int, default=8)
     p.add_argument("--subject-len", type=int, default=130)
     return p.parse_args(argv)
 
@@ -246,21 +307,19 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
 
-    strip_emoji = (
-        args.strip_non_bmp or os.environ.get("MAIL_TO_TASK_STRIP_NON_BMP") == "1"
-    )
-
     account = args.account or args.account_positional or ""
-    account_token = build_account_token(account, length=args.acct_len)
+    account_tag = build_account_tag(account)
 
-    email_message = email.message_from_binary_file(sys.stdin.buffer)
+    email_message = email.message_from_binary_file(
+        sys.stdin.buffer, policy=email.policy.default
+    )
 
-    subject = collapse_whitespace(
-        decode_email_header(email_message.get("Subject")) or "(no subject)"
-    )
-    sender = collapse_whitespace(
-        decode_email_header(email_message.get("From")) or "(no sender)"
-    )
+    subject = collapse_whitespace(str(email_message.get("Subject") or ""))
+    sender = collapse_whitespace(str(email_message.get("From") or ""))
+    if not args.keep_emoji:
+        subject, sender = remove_emoji(subject), remove_emoji(sender)
+    subject = subject or "(no subject)"
+    sender = sender or "(no sender)"
 
     message_id = extract_message_id(email_message)
     if not message_id:
@@ -276,22 +335,32 @@ def main(argv: list[str]) -> int:
         return 0
 
     subject_short = truncate(subject, max(10, args.subject_len))
-
-    if account_token:
-        description = f"{account_token} {lookup_token} | {subject_short}"
-    else:
-        description = f"{lookup_token} {subject_short}"
-
-    if strip_emoji:
-        description = strip_non_bmp(description)
+    description = f"{lookup_token} | {subject_short}"
 
     annotations = [
         f"mid:{message_id}",
         f"from:{sender}",
     ]
 
+    project = DEFAULT_PROJECT
+
     if not args.no_edit:
-        description = edit_in_editor(description)
+        # The project tag goes at the end, after the mail title.
+        text = f"{description} | {PROJECT_TAG_TEMPLATE}"
+        header = None
+
+        # Re-open the editor until the project tag is valid.
+        while True:
+            edited = edit_in_editor(text, header)
+            description, edited_project, error = split_project_tag(edited)
+            if not error:
+                break
+            text = edited
+            header = f"{error}. Fix it, or delete the tag to use the default project."
+
+        if edited_project:
+            project = edited_project
+
         if not description:
             print(
                 "Empty description after editor; no task created.",
@@ -299,14 +368,14 @@ def main(argv: list[str]) -> int:
             )
             return 1
 
-        # The lookup token (mh_) finds the task for the duplicate check and
-        # verification; the account token (ma_) is needed to reopen the mail.
-        # Restore either one if it was edited away.
-        for token in (lookup_token, account_token):
-            if token and token not in description:
-                description = f"{token} {description}"
+        # The lookup token (hash) finds the task for the duplicate check and
+        # verification. Restore it if it was edited away.
+        if lookup_token not in description:
+            description = f"{lookup_token} {description}"
 
-    create_task_with_annotations(description, annotations)
+    create_task_with_annotations(
+        description, annotations, project, [account_tag] if account_tag else []
+    )
     verify_stored_description(lookup_token, description)
 
     print("Created Taskwarrior task.", file=sys.stderr)

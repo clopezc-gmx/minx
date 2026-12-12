@@ -5,6 +5,11 @@ set -euo pipefail
 #
 # open_mail_from_task.sh
 #
+# Opens the mail behind a task in NeoMutt (via notmuch).
+# Counterpart of mail_to_task.py:
+#   account     <- tag         +ma-<acct>
+#   message id  <- annotation  mid:<message-id>
+#
 
 DEBUG="${DEBUG:-0}"
 
@@ -22,8 +27,7 @@ _log() {
 open_task_mail() {
 	local task_id
 	local json
-	local desc
-	local ma_token
+	local ma_tag
 	local mail_account
 	local message_id
 	local thread_raw
@@ -56,36 +60,27 @@ open_task_mail() {
 		return 1
 	fi
 
-	if ! desc="$(jq -er '.[0].description // "" | strings' <<<"$json")"; then
-		printf '%s\n' "ERROR: Failed to read task description" >&2
-		return 1
-	fi
-
 	_log "task export ok (bytes=${#json})"
 
 	# ------------------------------------------------------------------
-	# Extract ma_<account>
+	# Extract the account from the ma-<account> tag
 	# ------------------------------------------------------------------
 
-	ma_token="$(
-		printf '%s\n' "$desc" |
-			grep -oE 'ma_[A-Za-z0-9_]+' |
-			sed -n '1p' ||
-			true
+	ma_tag="$(
+		jq -r '.[0].tags[]? | select(test("^ma-[A-Za-z0-9-]+$"))' <<<"$json" |
+			sed -n '1p'
 	)"
 
-	if [[ -z "$ma_token" ]]; then
+	if [[ -z "$ma_tag" ]]; then
 		printf '%s\n' \
-			"ERROR: No account token (ma_<acct>) found in task description" >&2
+			"ERROR: No account tag (+ma-<acct>) found on task" >&2
 		return 1
 	fi
 
-	# The token is fixed-width: short names are padded with "_" (ma_work_).
-	mail_account="${ma_token#ma_}"
-	mail_account="${mail_account%"${mail_account##*[!_]}"}"
+	mail_account="${ma_tag#ma-}"
 
 	if [[ -z "$mail_account" ]]; then
-		printf '%s\n' "ERROR: Account token has no account name" >&2
+		printf '%s\n' "ERROR: Account tag has no account name" >&2
 		return 1
 	fi
 
