@@ -149,7 +149,9 @@ _ensure_neomutt_dirs() { # {{{
 
 	# mkdir -p applies the umask to every directory it creates, so set the
 	# mode explicitly on each level instead of relying on -m.
-	chmod 700 -- "/tmp/$USER" "$base" "$cache" || return 1
+	# Temporary HTML files of ,h (pruned after 24 h by mail_open_html.py)
+	mkdir -p -- "$cache/html" || return 1
+	chmod 700 -- "/tmp/$USER" "$base" "$cache" "$cache/html" || return 1
 
 	for account in gmail gmx unified; do
 		chmod 700 -- "$base/$account" "$cache/$account" || return 1
