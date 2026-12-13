@@ -235,7 +235,42 @@ user_launcher_custom3() { # {{{
 } # }}}
 
 user_launcher_custom4() { # {{{
-	return
+	if pgrep -x redshift >/dev/null; then
+		pkill -x redshift
+		notify-send "Redshift" "off"
+		return
+	fi
+
+	if [[ -z "${REDSHIFT_COORDINATES:-}" ]]; then
+		notify-send "Redshift" "Unable to start. REDSHIFT_COORDINATES is not set. Please set the environment variable REDSHIFT_COORDINATES=xx.xx:yy.yy"
+		return 1
+	fi
+
+	local num='-?[0-9]+(\.[0-9]+)?'
+	if [[ ! "$REDSHIFT_COORDINATES" =~ ^($num):($num)$ ]]; then
+		notify-send "Redshift" "Invalid REDSHIFT_COORDINATES format: '$REDSHIFT_COORDINATES' (expected lat:lon, e.g. 47.75:11.38)"
+		return 1
+	fi
+
+	local lat="${REDSHIFT_COORDINATES%%:*}"
+	local lon="${REDSHIFT_COORDINATES##*:}"
+
+	if ! awk -v lat="$lat" -v lon="$lon" \
+		'BEGIN { exit !(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) }'; then
+		notify-send "Redshift" "REDSHIFT_COORDINATES out of range: lat must be -90..90, lon -180..180 (got '$REDSHIFT_COORDINATES')"
+		return 1
+	fi
+
+	redshift -m randr -l "$REDSHIFT_COORDINATES" -t 6500:3500 &>/dev/null &
+	disown
+	sleep 0.3
+
+	if pgrep -x redshift >/dev/null; then
+		notify-send "Redshift" "on (location: $REDSHIFT_COORDINATES)"
+	else
+		notify-send "Redshift" "failed to start"
+		return 1
+	fi
 } # }}}
 
 user_launcher_custom5() { # {{{
