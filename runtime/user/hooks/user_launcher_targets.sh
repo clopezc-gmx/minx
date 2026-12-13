@@ -178,6 +178,7 @@ _launch_mail() { # {{{
 	local account_name="${2:-unified}"
 	shift 2
 
+	"$MINX_INSTALLATION_DIR/runtime/user/scripts/neomutt_helper.sh" --ensure-dirs
 	env TASK_SHELL=1 bash -ic "MAIL_ACCOUNT=$account_name-$account_type neomutt -F $HOME/.config/neomutt/neomuttrc-$account_type $*"
 } # }}}
 
