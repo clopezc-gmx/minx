@@ -110,7 +110,7 @@ _minx_user_rc_dirs() { # out_array_name
 	minx_is_desktop_install || return 0
 
 	_out+=(
-		.config/notmuc
+		.config/notmuch
 		.config/neomutt
 		.config/khal
 		.config/rofi
