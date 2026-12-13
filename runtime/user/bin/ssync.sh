@@ -300,6 +300,76 @@ _write_stamp() { # {{{
 	return 1
 } # }}}
 
+# Replicate Maildir files and tags to the server (muchsync).
+# Needs no IMAP, so it also runs when every IMAP account failed.
+# Failure is non-fatal: it is reported, never returned.
+_replicate_mail() { # {{{
+	local lock_dir="$STATE_DIR/mail/locks"
+
+	if [[ -z "${MINX_REMOTE_SSH_SERVER:-}" ]]; then
+		printf 'muchsync: skipped, MINX_REMOTE_SSH_SERVER is not set\n' >&2
+		return 0
+	fi
+
+	printf 'muchsync: start\n' >&2
+
+	(
+		if ! flock -n 9; then
+			printf 'muchsync: skipped, already running\n' >&2
+			exit 0
+		fi
+
+		if muchsync --nonew "$MINX_REMOTE_SSH_SERVER" 9>&-; then
+			printf 'muchsync: success\n' >&2
+		else
+			printf 'muchsync: failed (exit %d)\n' "$?" >&2
+		fi
+	) 9>"$lock_dir/muchsync.lock"
+} # }}}
+
+# Dated dump of the notmuch tags (the only data that cannot be re-downloaded).
+# One file per day, the newest 30 are kept. Never fails the mail sync.
+_backup_tags() { # {{{
+	local dir
+	local out
+
+	if [[ -z "${MINX_USER_ASSETS_DIR:-}" ]]; then
+		printf 'tag backup: skipped, MINX_USER_ASSETS_DIR is not set\n' >&2
+		return 0
+	fi
+
+	if ! command -v zstd >/dev/null 2>&1; then
+		printf 'tag backup: skipped, zstd is not installed\n' >&2
+		return 0
+	fi
+
+	dir="${MINX_USER_ASSETS_DIR%/}/backups/notmuch"
+	out="$dir/tags-$(date +%Y%m%d).zst"
+
+	if ! mkdir -p -- "$dir"; then
+		printf 'tag backup: could not create %s\n' "$dir" >&2
+		return 0
+	fi
+
+	# Write to a temporary name first, so a failed dump never replaces
+	# today's good backup.
+	if notmuch dump --include=tags | zstd -q -f -o "$out.tmp" &&
+		mv -f -- "$out.tmp" "$out"; then
+		printf 'tag backup: %s\n' "$out" >&2
+		# Keep the newest 30 files. The names start with the date, so the
+		# alphabetical glob order is oldest first.
+		local -a files=("$dir"/tags-*.zst)
+		if ((${#files[@]} > 30)); then
+			rm -f -- "${files[@]:0:${#files[@]}-30}" || true
+		fi
+	else
+		rm -f -- "$out.tmp"
+		printf 'tag backup: failed\n' >&2
+	fi
+
+	return 0
+} # }}}
+
 _sync_mail() { # {{{
 	local requested="${1:-}"
 	local state_dir="$STATE_DIR/mail"
@@ -363,6 +433,8 @@ _sync_mail() { # {{{
 	# Nothing was downloaded, so there is nothing to index.
 	if ((${#synced[@]} == 0)); then
 		printf 'No account synced successfully\n' >&2
+		# Local tag changes can still be replicated.
+		_replicate_mail
 		return 1
 	fi
 
@@ -382,6 +454,7 @@ _sync_mail() { # {{{
 		notmuch new
 	) 9>"$lock_dir/notmuch.lock"; then
 		printf 'notmuch: success\n' >&2
+		_backup_tags
 
 		# Per-account stamp: mail is downloaded and indexed.
 		for account in "${synced[@]}"; do
@@ -396,24 +469,7 @@ _sync_mail() { # {{{
 
 	# Replicate Maildir files and tags to the server.
 	# Failure is non-fatal: the local sync already succeeded.
-	if [[ -n "${MINX_REMOTE_SSH_SERVER:-}" ]]; then
-		printf 'muchsync: start\n' >&2
-
-		(
-			if ! flock -n 9; then
-				printf 'muchsync: skipped, already running\n' >&2
-				exit 0
-			fi
-
-			if muchsync --nonew "$MINX_REMOTE_SSH_SERVER" 9>&-; then
-				printf 'muchsync: success\n' >&2
-			else
-				printf 'muchsync: failed (exit %d)\n' "$?" >&2
-			fi
-		) 9>"$lock_dir/muchsync.lock"
-	else
-		printf 'muchsync: skipped, MINX_REMOTE_SSH_SERVER is not set\n' >&2
-	fi
+	_replicate_mail
 
 	# Global stamp: only when every requested account succeeded.
 	if ((failed != 0)); then
