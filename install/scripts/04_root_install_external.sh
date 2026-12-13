@@ -30,18 +30,20 @@ main() {
 	if [[ "$MINX_INSTALLATION_TYPE" == "desktop" ]]; then
 		actions+=(
 			["--jetbrains-mono"]=jetbrains_mono
-			["--spotify"]=spotify
 			["--librewolf"]=librewolf
 			["--onlyoffice"]=onlyoffice
 			["--qutebrowser"]=qutebrowser
+			["--signal"]=signal
+			["--spotify"]=spotify
 		)
 
 		options+=(
 			--jetbrains-mono
-			--spotify
 			--librewolf
 			--onlyoffice
 			--qutebrowser
+			--signal
+			--spotify
 		)
 
 	fi

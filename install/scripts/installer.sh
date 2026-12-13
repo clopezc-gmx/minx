@@ -40,6 +40,7 @@ readonly -a APPS=(
 	runtime
 	rust_and_cargo
 	sent
+	signal
 	slock
 	spotify
 	st
@@ -1174,6 +1175,38 @@ minx_install_calix() ( # {{{
 	"$bin_dir/calix" --version || return 1
 
 	minx_log "Done"
+) # }}}
+
+minx_install_signal() ( # {{{
+
+	_minx_header "Install Signal"
+
+	minx_assert_is_root || return 1
+
+	# Instructions from https://signal.org/download/linux/
+	# ---
+
+	# NOTE: These instructions only work for 64-bit Debian-based
+	# Linux distributions such as Ubuntu, Mint etc.
+
+	minx_log "#1. Install our official public software signing key:"
+	curl https://updates.signal.org/desktop/apt/keys.asc | gpg --dearmor >signal-desktop-keyring.gpg
+	cat signal-desktop-keyring.gpg | sudo tee /usr/share/keyrings/signal-desktop-keyring.gpg >/dev/null
+
+	minx_log "# 2. Add our repository to your list of repositories:"
+	curl -o signal-desktop.sources https://updates.signal.org/static/desktop/apt/signal-desktop.sources
+	cat signal-desktop.sources | sudo tee /etc/apt/sources.list.d/signal-desktop.sources >/dev/null
+
+	minx_log "# 3. Update your package database and install Signal:"
+	sudo apt update && sudo apt install signal-desktop
+
+	# ---
+
+	minx_log "# 4. Delete downloaded files"
+	rm signal-desktop-keyring.gpg signal-desktop.sources
+
+	minx_log "Done"
+
 ) # }}}
 
 _strip_runtime_for_server() {
