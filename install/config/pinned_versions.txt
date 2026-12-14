@@ -3,7 +3,7 @@
 commit_ctags=1b8447524
 url_ctags=https://github.com/universal-ctags/ctags.git
 
-commit_dwm=1563572
+commit_dwm=ab7a337
 url_dwm=https://git.suckless.org/dwm
 
 commit_fasttext=1142dc4

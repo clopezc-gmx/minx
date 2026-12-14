@@ -1002,7 +1002,12 @@ _minx_install_suckless() ( # {{{
 	minx_log "Done"
 ) # }}}
 
-minx_install_dwm() { _minx_install_suckless dwm "SCRIPTS_DIR=$MINX_INSTALLATION_DIR/runtime/system/bin"; }
+minx_install_dwm() {
+	_minx_install_suckless dwm \
+		"SCRIPTS_DIR=$MINX_INSTALLATION_DIR/runtime/system/bin" \
+		"PATCHES_DIR=$MINX_INSTALLER_PATCHES_DIR/suckless/dwm.d"
+}
+
 minx_install_sent() { _minx_install_suckless sent; }
 minx_install_st() { _minx_install_suckless st; }
 minx_install_slock() { _minx_install_suckless slock; }

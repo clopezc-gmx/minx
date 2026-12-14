@@ -1,0 +1,50 @@
+statuscolors: colour the xsetroot status text. Bytes \x01..\x07 pick a
+scheme by enum order: Norm, Sel, Warn, Urgent, Ready, Sel2, Norm2.
+The enum order is a public interface of the status scripts: keep it.
+
+diff --git a/dwm.c b/dwm.c
+index 60ecb42..fdfc119 100644
+--- a/dwm.c
++++ b/dwm.c
+@@ -58,7 +58,7 @@
+ 
+ /* enums */
+ enum { CurNormal, CurResize, CurMove, CurLast }; /* cursor */
+-enum { SchemeNorm, SchemeSel, SchemeSel2, SchemeNorm2 }; /* color schemes */
++enum { SchemeNorm, SchemeSel, SchemeWarn, SchemeUrgent, SchemeReady, SchemeSel2, SchemeNorm2 }; /* color schemes */
+ enum { NetSupported, NetWMName, NetWMState, NetWMCheck,
+        NetWMFullscreen, NetActiveWindow, NetWMWindowType,
+        NetWMWindowTypeDialog, NetClientList, NetLast }; /* EWMH atoms */
+@@ -707,6 +707,10 @@ drawbar(Monitor *m)
+ 	int boxs = drw->fonts->h / 9;
+ 	int boxw = drw->fonts->h / 6 + 2;
+ 	unsigned int i, occ = 0, urg = 0, n = 0;
++	char *ts = stext;
++	char *tp = stext;
++	int tx = 0;
++	char ctmp;
+ 	Client *c;
+ 
+ 	if (!m->showbar)
+@@ -716,7 +720,20 @@ drawbar(Monitor *m)
+ 	if (m == selmon) { /* status is only drawn on selected monitor */
+ 		drw_setscheme(drw, scheme[SchemeNorm]);
+ 		tw = TEXTW(stext) - lrpad + 2; /* 2px right padding */
+-		drw_text(drw, m->ww - tw, 0, tw, bh, 0, stext, 0);
++		/* bytes \x01..\x07 in the status text select a colour scheme: the
++		 * value is the enum position (Norm, Sel, Warn, Urgent, Ready, Sel2, Norm2) */
++		while (1) {
++			if ((unsigned int)*ts > LENGTH(colors)) { ts++; continue; }
++			ctmp = *ts;
++			*ts = '\0';
++			drw_text(drw, m->ww - tw + tx, 0, sw, bh, 0, tp, 0);
++			tx += TEXTW(tp) - lrpad + 5;
++			if (ctmp == '\0')
++				break;
++			drw_setscheme(drw, scheme[(unsigned int)(ctmp - 1)]);
++			*ts = ctmp;
++			tp = ++ts;
++		}
+ 	}
+ 
+ 	for (c = m->clients; c; c = c->next) {
