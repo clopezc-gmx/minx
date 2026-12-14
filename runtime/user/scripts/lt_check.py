@@ -158,7 +158,7 @@ def read_input(path):
 
 
 def mask_markdown(text):
-    """Mask fenced code, Markdown table padding and inline code.
+    """Mask fenced code, Markdown table padding, list indentation and inline code.
 
     Every character is replaced by one '*' and line breaks are never touched,
     so offsets and line numbers stay valid.
@@ -202,6 +202,13 @@ def mask_markdown(text):
                 lambda m: m.group(0)[0] + "*" * (len(m.group(0)) - 1),
                 line,
             )
+
+        # Markdown list indentation: mask leading spaces before list markers.
+        line = re.sub(
+            r"^(?: {2,})(?=[-*+] |\d+[.)] )",
+            lambda m: "*" * len(m.group(0)),
+            line,
+        )
 
         result.append(line)
 
