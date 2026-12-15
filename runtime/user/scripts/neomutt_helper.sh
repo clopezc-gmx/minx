@@ -167,6 +167,9 @@ _setup_mail() { # {{{
 	local tag
 	local hook_dir
 	local count
+	local out
+	local err
+	local errfile
 	local failed=0
 	local -a mailboxes=(
 		"$mailroot/gmail/[Gmail]/All Mail"
@@ -208,13 +211,22 @@ _setup_mail() { # {{{
 		_err "warning: ~/.msmtprc should be mode 600 (msmtp refuses to run otherwise)"
 	fi
 
+	errfile=$(mktemp) || return 1
+	# neomutt's exit code is unreliable for -Q: some versions return 0 although
+	# the config has errors (printed on stderr), others return nonzero on
+	# success. So check the output: the variable must print and stderr must
+	# stay empty.
 	for account in gmail gmx unified; do
-		if ! MAIL_ACCOUNT="$account-notmuch" neomutt -F "$nm_dir/neomuttrc-notmuch" \
-			-Q nm_db_limit >/dev/null 2>&1; then
+		out=$(MAIL_ACCOUNT="$account-notmuch" neomutt -F "$nm_dir/neomuttrc-notmuch" \
+			-Q nm_db_limit 2>"$errfile" </dev/null) || true
+		err=$(<"$errfile")
+		if [[ "$out" != *nm_db_limit* || -n "$err" ]]; then
 			_err "neomutt config does not parse for $account"
+			if [[ -n "$err" ]]; then printf '%s\n' "$err" >&2; fi
 			failed=1
 		fi
 	done
+	rm -f -- "$errfile"
 
 	((failed == 0)) || return 1
 
