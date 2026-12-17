@@ -29,6 +29,8 @@ Options:
 	--mail-to-task                  Create a task from an email
 	--mail-to-event                 Create a khal event from an email
 	--open-mail-from-task ID        Open the corresponding email from a task
+	--khard-query TERM              Query khard (for NeoMutt query_command)
+	--khard-compose                 Pick or type a recipient in rofi, write the compose command file
 	--setup-mail                    Set up mail directories, then sync and index all accounts
 	--ensure-dirs                   Create the NeoMutt temp and cache directories (run before neomutt)
 	--get-mail-sync-status [STATUS] Show the last mail synchronization result
@@ -132,6 +134,87 @@ _open_pdf() {
 }
 
 # ---------------------------------------------------------------------------
+# Contacts (khard)
+# ---------------------------------------------------------------------------
+
+# For NeoMutt's query_command. Output format: a header line (ignored by
+# NeoMutt), then "email<TAB>name<TAB>info" per match.
+# `khard email --parsable` prints: email<TAB>name<TAB>type
+_khard_query() {
+	local query="${1:?Usage: $SCRIPT_NAME --khard-query TERM}"
+
+	_require_commands khard || return 1
+
+	printf 'khard results\n'
+	khard email --parsable --remove-first-line "$query" 2>/dev/null |
+		awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\n", $1, $2, $3 }'
+}
+
+# Rofi picker over all addressbooks. Prints "Name <email>" on stdout and
+# fails if nothing was chosen (rofi cancelled).
+_khard_pick() {
+	local choice
+
+	_require_commands khard rofi || return 1
+
+	choice=$(
+		khard email --parsable --remove-first-line 2>/dev/null |
+			awk -F'\t' 'NF >= 2 { printf "%s <%s>\n", $2, $1 }' |
+			rofi -dmenu -i -p "To" 2>/dev/null
+	) || return 1
+
+	[[ -n "$choice" ]] || return 1
+	printf '%s' "$choice"
+}
+
+# Reduce rofi's answer to one bare, validated address, or fail.
+# The answer is either a stored contact ("Name <email>") or text typed
+# in rofi that matched nothing. Both go through the same strict check, because
+# the address ends up inside a double-quoted NeoMutt string where $, `, \ and "
+# would be interpreted: the character set below excludes all of them.
+_khard_extract_email() {
+	local input="${1:-}"
+	local email
+	local angle='<([^<>]*)>[[:space:]]*$'
+	local valid="^[[:alnum:]._%+'-]+@[[:alnum:].-]+\.[[:alpha:]]{2,}\$"
+
+	if [[ "$input" =~ $angle ]]; then
+		email="${BASH_REMATCH[1]}"
+	else
+		email="${input#"${input%%[![:space:]]*}"}"
+		email="${email%"${email##*[![:space:]]}"}"
+	fi
+
+	[[ "$email" =~ $valid ]] || return 1
+	printf '%s' "$email"
+}
+
+# Pick a recipient and write a small NeoMutt command file that composes a
+# mail to it. The macro sources that file right after this returns.
+# Cancelled, empty or invalid input leaves the file empty, so nothing happens.
+# Only the bare address is pushed: "<...>" inside a pushed string would be
+# read by NeoMutt as a key name.
+_khard_compose() {
+	local pick
+	local email
+	local out_dir="/tmp/$USER/neomutt"
+	local out="$out_dir/khard-compose.cmd"
+
+	mkdir -p -- "$out_dir" || return 1
+	: >"$out"
+
+	pick=$(_khard_pick) || return 0
+	[[ -n "$pick" ]] || return 0
+
+	if email=$(_khard_extract_email "$pick"); then
+		printf 'push "<mail>%s<enter>"\n' "$email" >"$out"
+	else
+		# rofi window instead of the terminal, which NeoMutt is drawing on
+		rofi -e "Not a valid address: $pick" >/dev/null 2>&1 || true
+	fi
+}
+
+# ---------------------------------------------------------------------------
 # Mail setup (idempotent, safe to re-run)
 # ---------------------------------------------------------------------------
 
@@ -184,7 +267,7 @@ _setup_mail() { # {{{
 		"$mailroot/gmx/Spamverdacht"
 	)
 	local -a config_files=(
-		"$nm_dir/neomuttrc-notmuch"
+		"$nm_dir/neomuttrc-notmuch.rc"
 		"$nm_dir/dracula.muttrc"
 		"$nm_dir/accounts/gmail-notmuch.rc"
 		"$nm_dir/accounts/gmx-notmuch.rc"
@@ -217,7 +300,7 @@ _setup_mail() { # {{{
 	# success. So check the output: the variable must print and stderr must
 	# stay empty.
 	for account in gmail gmx unified; do
-		out=$(MAIL_ACCOUNT="$account-notmuch" neomutt -F "$nm_dir/neomuttrc-notmuch" \
+		out=$(MAIL_ACCOUNT="$account-notmuch" neomutt -F "$nm_dir/neomuttrc-notmuch.rc" \
 			-Q nm_db_limit 2>"$errfile" </dev/null) || true
 		err=$(<"$errfile")
 		if [[ "$out" != *nm_db_limit* || -n "$err" ]]; then
@@ -290,7 +373,7 @@ _setup_mail() { # {{{
 		return 1
 	fi
 
-	printf '\nDone. Start with: MAIL_ACCOUNT=gmx-notmuch neomutt -F %s/neomuttrc-notmuch\n' \
+	printf '\nDone. Start with: MAIL_ACCOUNT=gmx-notmuch neomutt -F %s/neomuttrc-notmuch.rc\n' \
 		"$nm_dir"
 } # }}}
 
@@ -429,6 +512,14 @@ main() {
 
 	--open-mail-from-task)
 		_open_mail_from_task "$@"
+		;;
+
+	--khard-query)
+		_khard_query "$@"
+		;;
+
+	--khard-compose)
+		_khard_compose
 		;;
 
 	-h | --help)
