@@ -318,7 +318,7 @@ user_launcher_mail() { # {{{
 user_launcher_tt_shell() { # {{{
 	minx_run_or_raise_st \
 		"tt_shell" \
-		"80x20+1000+50" \
+		"170x30+100+50" \
 		_launch_tt
 } # }}}
 
