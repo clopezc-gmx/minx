@@ -1,5 +1,7 @@
 awesomebar: show every visible client in the bar, not just the focused
-one. Adds the SchemeSel2 / SchemeNorm2 colour schemes used by the list.
+one. The focused entry is capped at selmaxpct percent of the title area,
+and a SchemeSep divider is drawn between entries. Adds the SchemeSel2 /
+SchemeNorm2 colour schemes used by the list.
 
 diff --git a/dwm.c b/dwm.c
 index ef7ab95..60ecb42 100644
@@ -19,7 +21,7 @@ index ef7ab95..60ecb42 100644
  drawbar(Monitor *m)
  {
 -	int x, w, tw = 0;
-+	int x, w, tw = 0, mw, ew = 0;
++	int x, w, tw = 0, mw, ew = 0, selw;
  	int boxs = drw->fonts->h / 9;
  	int boxw = drw->fonts->h / 6 + 2;
 -	unsigned int i, occ = 0, urg = 0;
@@ -36,7 +38,7 @@ index ef7ab95..60ecb42 100644
  		occ |= c->tags;
  		if (c->isurgent)
  			urg |= c->tags;
-@@ -740,15 +742,41 @@ drawbar(Monitor *m)
+@@ -740,15 +742,45 @@ drawbar(Monitor *m)
  	x = drw_text(drw, x, 0, w, bh, lrpad / 2, m->ltsymbol, 0);
  
  	if ((w = m->ww - tw - x) > bh) {
@@ -49,10 +51,10 @@ index ef7ab95..60ecb42 100644
 -			drw_setscheme(drw, scheme[SchemeNorm]);
 -			drw_rect(drw, x, 0, w, bh, 1, 1);
 +		if (n > 0 && m->sel) {
-+			/* list every visible client; the selected one gets what it needs,
-+			 * the others share the rest evenly */
-+			tw = TEXTW(m->sel->name) + lrpad;
-+			mw = (tw >= w || n == 1) ? 0 : (w - tw) / (n - 1);
++			/* list every visible client; the focused one gets what it needs
++			 * (capped at selmaxpct), the others share the rest evenly */
++			selw = (n == 1) ? w : MIN(TEXTW(m->sel->name) + lrpad, w * selmaxpct / 100);
++			mw = (n == 1) ? 0 : (w - selw) / (n - 1);
 +
 +			i = 0;
 +			for (c = m->clients; c; c = c->next) {
@@ -70,13 +72,17 @@ index ef7ab95..60ecb42 100644
 +			for (c = m->clients; c; c = c->next) {
 +				if (!ISVISIBLE(c))
 +					continue;
-+				tw = MIN(m->sel == c ? w : mw, TEXTW(c->name));
++				tw = MIN(m->sel == c ? selw : mw, TEXTW(c->name));
 +
 +				drw_setscheme(drw, scheme[m == selmon && m->sel == c ? SchemeSel2 : SchemeNorm2]);
 +				if (tw > lrpad / 2)
 +					drw_text(drw, x, 0, tw, bh, lrpad / 2, c->name, 0);
 +				if (c->isfloating)
 +					drw_rect(drw, x + boxs, boxs, boxw, boxw, c->isfixed, 0);
++				if (--n > 0 && tw > lrpad) { /* divider, not after the last entry */
++					drw_setscheme(drw, scheme[SchemeSep]);
++					drw_rect(drw, x + tw - 1, bh / 4, 1, bh / 2, 1, 0);
++				}
 +				x += tw;
 +				w -= tw;
 +			}

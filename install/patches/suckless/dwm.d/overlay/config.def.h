@@ -62,6 +62,7 @@ static const unsigned int borderpx = 1;  /* border pixel of windows */
 static const unsigned int snap     = 32; /* snap pixel */
 static const int showbar           = 1;  /* 0 means no bar */
 static const int topbar            = 0;  /* 0 means bottom bar */
+static const int selmaxpct         = 50; /* max % of title area for the focused client */
 static const char *fonts[]         = { "JetBrainsMono Nerd Font:size=10" };
 
 /* Colors */
@@ -83,11 +84,15 @@ static const char Border[]     = "#bd93f9";
  * (statuscolors patch):
  *
  *   \x01 Norm   \x02 Sel   \x03 Warn   \x04 Urgent   \x05 Ready
- *   \x06 Sel2   \x07 Norm2
+ *   \x06 Sel2   \x07 Norm2 \x08 Sep
  *
- * Sel2 / Norm2 are also used by the window list in the bar (awesomebar).
+ * Sel2 / Norm2 / Sep are used by the window list in the bar (awesomebar);
+ * Sep is the divider between entries and isn't meant for status text.
  * Do not reorder the enum: your scripts depend on it.
  */
+/* divider scheme, one past the last scheme in the enum in dwm.c */
+enum { SchemeSep = SchemeNorm2 + 1 };
+
 static const char *colors[][3] = {
 	/*                 fg          bg          border */
 	[SchemeNorm]   = { Foreground, Background, Background },
@@ -97,6 +102,7 @@ static const char *colors[][3] = {
 	[SchemeReady]  = { col_green,  Background, Background },
 	[SchemeSel2]   = { col_green,  Background, Background },
 	[SchemeNorm2]  = { col_gray5,  Background, Background },
+    [SchemeSep]    = { Border,     Background, Background }, /* fg = line colour */
 };
 
 /* Tags */
