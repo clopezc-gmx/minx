@@ -239,9 +239,9 @@ _sync_taskwarrior() { # {{{
 
 	_taskwarrior_start_tunnel "$ssh_alias" "$local_port" || return 1
 
-	client_id="$(keepassmenu.sh --get-username personal/taskwarrior)" ||
+	client_id="$(keepassmenu.sh --get-username general/taskwarrior)" ||
 		return 1
-	secret="$(keepassmenu.sh --get-password personal/taskwarrior)" ||
+	secret="$(keepassmenu.sh --get-password general/taskwarrior)" ||
 		return 1
 
 	if [[ -z "$client_id" || -z "$secret" ]]; then
