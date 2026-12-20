@@ -374,7 +374,6 @@ _sync_mail() { # {{{
 	local requested="${1:-}"
 	local state_dir="$STATE_DIR/mail"
 	local lock_dir="$state_dir/locks"
-	local last_sync_file="$state_dir/last-sync"
 	local account
 	local pid
 	local status
@@ -471,19 +470,12 @@ _sync_mail() { # {{{
 	# Failure is non-fatal: the local sync already succeeded.
 	_replicate_mail
 
-	# Global stamp: only when every requested account succeeded.
 	if ((failed != 0)); then
-		printf 'Partial sync: global timestamp not updated\n' >&2
+		printf 'Partial sync: some accounts failed\n' >&2
 		return 1
 	fi
 
-	if ! _write_stamp "$last_sync_file"; then
-		printf 'Failed to update synchronization timestamp\n' >&2
-		return 1
-	fi
-
-	printf 'Mail synchronization completed at %s\n' \
-		"$(<"$last_sync_file")" >&2
+	printf 'Mail synchronization completed\n' >&2
 } # }}}
 
 # ---------------------------------------------------------------------------

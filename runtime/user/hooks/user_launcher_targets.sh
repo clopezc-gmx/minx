@@ -175,7 +175,7 @@ _connect_ssh_server() { # {{{
 
 _launch_mail() { # {{{
 	local account_type="${1:-notmuch}"
-	local account_name="${2:-unified}"
+	local account_name="${2:-gmail}"
 	local extra=""
 
 	shift $(($# < 2 ? $# : 2))

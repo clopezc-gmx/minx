@@ -382,46 +382,27 @@ _get_mail_sync_status() {
 	local stale_minutes=60
 	local account
 	local sync="Sync: Unknown"
-	local oldest=""
-	local stamp
-	local file
+	local stamp=""
 	local ts
 	local epoch
 	local symbol
-	local -a files=()
 
-	# status looks like "Gmail | <mailbox> | 3 new": the first word names the
-	# view. Match case-insensitively, as the neomutt config capitalises it.
+	# status looks like "Gmail | 3 new": the first word names the account.
+	# Match case-insensitively, as the neomutt config capitalises it.
 	account="${status%% *}"
 	account="${account,,}"
 
+	# Only gmail and gmx exist. A missing or malformed stamp means unknown.
 	case "$account" in
-	gmail | gmx) files=("$state_dir/last-sync-$account") ;;
-	unified) files=("$state_dir/last-sync-gmail" "$state_dir/last-sync-gmx") ;;
-	*) files=("$state_dir/last-sync") ;;
+	gmail | gmx)
+		if [[ -r "$state_dir/last-sync-$account" ]]; then
+			stamp=$(<"$state_dir/last-sync-$account")
+		fi
+		;;
 	esac
 
-	# The oldest stamp wins; a missing or malformed stamp means unknown.
-	for file in "${files[@]}"; do
-		if [[ ! -r "$file" ]]; then
-			oldest=""
-			break
-		fi
-
-		stamp=$(<"$file")
-
-		if [[ ! "$stamp" =~ ^[0-9]{8}T[0-9]{4}$ ]]; then
-			oldest=""
-			break
-		fi
-
-		if [[ -z "$oldest" || "$stamp" < "$oldest" ]]; then
-			oldest="$stamp"
-		fi
-	done
-
-	if [[ -n "$oldest" ]]; then
-		ts="${oldest:0:4}-${oldest:4:2}-${oldest:6:2} ${oldest:9:2}:${oldest:11:2}"
+	if [[ "$stamp" =~ ^[0-9]{8}T[0-9]{4}$ ]]; then
+		ts="${stamp:0:4}-${stamp:4:2}-${stamp:6:2} ${stamp:9:2}:${stamp:11:2}"
 
 		if epoch=$(date -d "$ts" +%s 2>/dev/null); then
 			if (($(date +%s) - epoch > stale_minutes * 60)); then
@@ -430,7 +411,7 @@ _get_mail_sync_status() {
 				symbol="✓"
 			fi
 
-			if [[ "${oldest:0:8}" == "$(date +%Y%m%d)" ]]; then
+			if [[ "${stamp:0:8}" == "$(date +%Y%m%d)" ]]; then
 				sync="$(date -d "@$epoch" '+%H:%M') $symbol "
 			else
 				sync="$(date -d "@$epoch" '+%d %b %H:%M') $symbol "
