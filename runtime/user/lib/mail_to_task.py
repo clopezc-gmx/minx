@@ -181,7 +181,7 @@ def build_account_tag(account: str) -> str:
 
 
 def task_base_args() -> list[str]:
-    return ["task", "rc.verbose:nothing", "rc.color:off"]
+    return ["task", "rc.verbose:nothing", "rc.color:off", "rc.context="]
 
 
 def pending_task_ids(lookup_token: str) -> list[str]:

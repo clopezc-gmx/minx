@@ -386,10 +386,11 @@ def parse_duration(text: str, all_day: bool) -> timedelta:
 
 def esc(text: str) -> str:
     return (
-        text.replace("\\", "\\\\")
+        text.replace("\r\n", "\n")
+        .replace("\r", "\n")
+        .replace("\\", "\\\\")
         .replace(";", "\\;")
         .replace(",", "\\,")
-        .replace("\r\n", "\n")
         .replace("\n", "\\n")
     )
 

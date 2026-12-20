@@ -48,7 +48,7 @@ open_task_mail() {
 	# Load and validate task JSON
 	# ------------------------------------------------------------------
 
-	if ! json="$(task "$task_id" export)"; then
+	if ! json="$(task rc.context= "$task_id" export)"; then
 		printf '%s\n' "ERROR: task export failed" >&2
 		return 1
 	fi

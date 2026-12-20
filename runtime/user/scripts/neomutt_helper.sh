@@ -30,7 +30,7 @@ Options:
 	--mail-to-event                 Create a khal event from an email
 	--open-mail-from-task ID        Open the corresponding email from a task
 	--khard-query TERM              Query khard (for NeoMutt query_command)
-	--khard-compose                 Pick or type a recipient in rofi, write the compose command file
+	--khard-compose ACCOUNT         Pick or type a recipient in rofi, write the compose command file
 	--setup-mail                    Set up mail directories, then sync and index all accounts
 	--ensure-dirs                   Create the NeoMutt temp and cache directories (run before neomutt)
 	--get-mail-sync-status [STATUS] Show the last mail synchronization result
@@ -147,24 +147,8 @@ _khard_query() {
 
 	printf 'khard results\n'
 	khard email --parsable --remove-first-line "$query" 2>/dev/null |
-		awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\n", $1, $2, $3 }'
-}
-
-# Rofi picker over all addressbooks. Prints "Name <email>" on stdout and
-# fails if nothing was chosen (rofi cancelled).
-_khard_pick() {
-	local choice
-
-	_require_commands khard rofi || return 1
-
-	choice=$(
-		khard email --parsable --remove-first-line 2>/dev/null |
-			awk -F'\t' 'NF >= 2 { printf "%s <%s>\n", $2, $1 }' |
-			rofi -dmenu -i -p "To" 2>/dev/null
-	) || return 1
-
-	[[ -n "$choice" ]] || return 1
-	printf '%s' "$choice"
+		awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\n", $1, $2, $3 }' ||
+		true
 }
 
 # Reduce rofi's answer to one bare, validated address, or fail.
@@ -197,19 +181,28 @@ _khard_extract_email() {
 _khard_compose() {
 	local pick
 	local email
+	local account="${1:-}"
+	local idir="$HOME/.config/neomutt/identities"
 	local out_dir="/tmp/$USER/neomutt"
 	local out="$out_dir/khard-compose.cmd"
 
 	mkdir -p -- "$out_dir" || return 1
 	: >"$out"
 
+	# Usage: _khard_compose ACCOUNT. The account is fixed by the view that
+	# calls it; there is no question asked.
+	if [[ ! "$account" =~ ^[a-z0-9_-]+$ || ! -r "$idir/$account.rc" ]]; then
+		_err "unknown or missing account: '$account'"
+		return 0
+	fi
+
 	pick=$(_khard_pick) || return 0
 	[[ -n "$pick" ]] || return 0
 
 	if email=$(_khard_extract_email "$pick"); then
-		printf 'push "<mail>%s<enter>"\n' "$email" >"$out"
+		printf 'source "%s/%s.rc"\npush "<mail>%s<enter>"\n' \
+			"$idir" "$account" "$email" >"$out"
 	else
-		# rofi window instead of the terminal, which NeoMutt is drawing on
 		rofi -e "Not a valid address: $pick" >/dev/null 2>&1 || true
 	fi
 }

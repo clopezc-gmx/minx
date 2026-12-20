@@ -176,10 +176,15 @@ _connect_ssh_server() { # {{{
 _launch_mail() { # {{{
 	local account_type="${1:-notmuch}"
 	local account_name="${2:-unified}"
-	shift 2
+	local extra=""
+
+	shift $(($# < 2 ? $# : 2))
+	if (($# > 0)); then
+		printf -v extra ' %q' "$@"
+	fi
 
 	"$MINX_INSTALLATION_DIR/runtime/user/scripts/neomutt_helper.sh" --ensure-dirs
-	env TASK_SHELL=1 bash -ic "MAIL_ACCOUNT=$account_name-$account_type neomutt -F $HOME/.config/neomutt/neomuttrc-$account_type $*"
+	env TASK_SHELL=1 bash -ic "MAIL_ACCOUNT=$account_name-$account_type neomutt -F $HOME/.config/neomutt/neomuttrc-$account_type$extra"
 } # }}}
 
 _launch_tt() { # {{{
