@@ -548,7 +548,7 @@ def main(argv: list[str]) -> int:
         and not body_text(msg).strip()
     ):
         fail(
-            "No message on stdin. Press ,c in the index or the message view, "
+            "No message on stdin. Press E in the index or the message view, "
             "not in an attachment or part view."
         )
 

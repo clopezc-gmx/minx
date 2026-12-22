@@ -106,8 +106,8 @@ open_task_mail() {
 	if [[ -z "$message_id" ]]; then
 		if [[ "$DEBUG" == "1" ]]; then
 			printf '%s\n' \
-				"WARN: No mid:<...> annotation; falling back to inbox" >&2
-			query="tag:inbox"
+				"WARN: No mid:<...> annotation; falling back to all mail" >&2
+			query="tag:all"
 		else
 			printf '%s\n' \
 				"ERROR: No mid:<...> annotation found in task" >&2
@@ -227,7 +227,7 @@ open_task_mail() {
 	fi
 
 	if [[ -z "$query" ]]; then
-		query="tag:inbox"
+		query="tag:all"
 	fi
 
 	_log "final query=$query"

@@ -173,6 +173,19 @@ _khard_extract_email() {
 	printf '%s' "$email"
 }
 
+# Show the contacts in rofi and print the chosen line, or the typed text.
+_khard_pick() {
+	local contacts
+
+	_require_commands khard rofi || return 1
+
+	# No contacts must not prevent typing an address.
+	contacts=$(khard email --parsable --remove-first-line 2>/dev/null |
+		awk -F'\t' 'NF >= 2 && $1 != "" { printf "%s <%s>\n", $2, $1 }') || true
+
+	printf '%s\n' "$contacts" | rofi -dmenu -i -p "To"
+}
+
 # Pick a recipient and write a small NeoMutt command file that composes a
 # mail to it. The macro sources that file right after this returns.
 # Cancelled, empty or invalid input leaves the file empty, so nothing happens.
@@ -219,17 +232,17 @@ _ensure_neomutt_dirs() { # {{{
 	local cache="$HOME/.cache/neomutt"
 	local account
 
-	for account in gmail gmx unified; do
+	for account in gmail gmx; do
 		mkdir -p -- "$base/$account" "$cache/$account" || return 1
 	done
 
 	# mkdir -p applies the umask to every directory it creates, so set the
 	# mode explicitly on each level instead of relying on -m.
-	# Temporary HTML files of ,h (pruned after 24 h by mail_open_html.py)
+	# Temporary HTML files of Ctrl-O (pruned after 24 h by mail_open_html.py)
 	mkdir -p -- "$cache/html" || return 1
 	chmod 700 -- "/tmp/$USER" "$base" "$cache" "$cache/html" || return 1
 
-	for account in gmail gmx unified; do
+	for account in gmail gmx; do
 		chmod 700 -- "$base/$account" "$cache/$account" || return 1
 	done
 } # }}}
@@ -260,11 +273,10 @@ _setup_mail() { # {{{
 		"$mailroot/gmx/Spamverdacht"
 	)
 	local -a config_files=(
-		"$nm_dir/neomuttrc-notmuch.rc"
+		"$nm_dir/neomuttrc-notmuch"
 		"$nm_dir/dracula.muttrc"
 		"$nm_dir/accounts/gmail-notmuch.rc"
 		"$nm_dir/accounts/gmx-notmuch.rc"
-		"$nm_dir/accounts/unified-notmuch.rc"
 		"$nm_dir/accounts/views.rc"
 		"$nm_dir/identities/gmail.rc"
 		"$nm_dir/identities/gmx.rc"
@@ -292,8 +304,8 @@ _setup_mail() { # {{{
 	# the config has errors (printed on stderr), others return nonzero on
 	# success. So check the output: the variable must print and stderr must
 	# stay empty.
-	for account in gmail gmx unified; do
-		out=$(MAIL_ACCOUNT="$account-notmuch" neomutt -F "$nm_dir/neomuttrc-notmuch.rc" \
+	for account in gmail gmx; do
+		out=$(MAIL_ACCOUNT="$account-notmuch" neomutt -F "$nm_dir/neomuttrc-notmuch" \
 			-Q nm_db_limit 2>"$errfile" </dev/null) || true
 		err=$(<"$errfile")
 		if [[ "$out" != *nm_db_limit* || -n "$err" ]]; then
@@ -366,7 +378,7 @@ _setup_mail() { # {{{
 		return 1
 	fi
 
-	printf '\nDone. Start with: MAIL_ACCOUNT=gmx-notmuch neomutt -F %s/neomuttrc-notmuch.rc\n' \
+	printf '\nDone. Start with: MAIL_ACCOUNT=gmx-notmuch neomutt -F %s/neomuttrc-notmuch\n' \
 		"$nm_dir"
 } # }}}
 
@@ -493,7 +505,7 @@ main() {
 		;;
 
 	--khard-compose)
-		_khard_compose
+		_khard_compose "$@"
 		;;
 
 	-h | --help)
