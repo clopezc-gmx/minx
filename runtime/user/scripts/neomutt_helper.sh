@@ -135,18 +135,27 @@ _open_pdf() {
 # Contacts (khard)
 # ---------------------------------------------------------------------------
 
-# For NeoMutt's query_command. Output format: a header line (ignored by
-# NeoMutt), then "email<TAB>name<TAB>info" per match.
-# `khard email --parsable` prints: email<TAB>name<TAB>type
+# For NeoMutt's query_command (Ctrl-T): pick in rofi, pre-filtered with the
+# typed letters. Output: a header line, then "email<TAB>name<TAB>info".
 _khard_query() {
-	local query="${1:?Usage: $SCRIPT_NAME --khard-query TERM}"
-
-	_require_commands khard || return 1
+	local query="${1-}"
+	local pick
+	local email
+	local name=""
 
 	printf 'khard results\n'
-	khard email --parsable --remove-first-line "$query" 2>/dev/null |
-		awk -F'\t' 'NF >= 2 { printf "%s\t%s\t%s\n", $1, $2, $3 }' ||
-		true
+
+	# Cancelled or invalid: no result, so the typed text stays as it is.
+	pick=$(_khard_pick "$query") || return 0
+	[[ -n "$pick" ]] || return 0
+
+	if ! email=$(_khard_extract_email "$pick"); then
+		rofi -e "Not a valid address: $pick" >/dev/null 2>&1 || true
+		return 0
+	fi
+
+	[[ "$pick" == *" <"* ]] && name="${pick% <*}"
+	printf '%s\t%s\t\n' "$email" "$name"
 }
 
 # Reduce rofi's answer to one bare, validated address, or fail.
