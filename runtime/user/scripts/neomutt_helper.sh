@@ -193,6 +193,7 @@ _khard_compose() {
 	local pick
 	local email
 	local account="${1:-}"
+	local func="${2:-mail}"
 	local idir="$HOME/.config/neomutt/identities"
 	local out_dir="/tmp/$USER/neomutt"
 	local out="$out_dir/khard-compose.cmd"
@@ -207,12 +208,14 @@ _khard_compose() {
 		return 0
 	fi
 
+	[[ "$func" == mail || "$func" == forward-message ]] || return 0
+
 	pick=$(_khard_pick) || return 0
 	[[ -n "$pick" ]] || return 0
 
 	if email=$(_khard_extract_email "$pick"); then
-		printf 'source "%s/%s.rc"\npush "<mail>%s<enter>"\n' \
-			"$idir" "$account" "$email" >"$out"
+		printf 'source "%s/%s.rc"\npush "<%s>%s<enter>"\n' \
+			"$idir" "$account" "$func" "$email" >"$out"
 	else
 		rofi -e "Not a valid address: $pick" >/dev/null 2>&1 || true
 	fi

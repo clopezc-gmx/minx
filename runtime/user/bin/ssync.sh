@@ -353,8 +353,8 @@ _backup_tags() { # {{{
 
 	# Write to a temporary name first, so a failed dump never replaces
 	# today's good backup.
-	if notmuch dump --include=tags | zstd -q -f -o "$out.tmp" &&
-		mv -f -- "$out.tmp" "$out"; then
+	if notmuch dump --include=tags | zstd -q -f -o "$out.tmp.$$" &&
+		mv -f -- "$out.tmp.$$" "$out"; then
 		printf 'tag backup: %s\n' "$out" >&2
 		# Keep the newest 30 files. The names start with the date, so the
 		# alphabetical glob order is oldest first.
@@ -363,7 +363,7 @@ _backup_tags() { # {{{
 			rm -f -- "${files[@]:0:${#files[@]}-30}" || true
 		fi
 	else
-		rm -f -- "$out.tmp"
+		rm -f -- "$out.tmp.$$"
 		printf 'tag backup: failed\n' >&2
 	fi
 
@@ -759,6 +759,11 @@ _run_dispatch() { # {{{
 
 	logfile="$LOG_DIR/ssync_$name.log"
 	lockfile="$SYNC_LOCK_DIR/ssync_$name.lock"
+
+	# One lock per mail account, so gmail and gmx don't block each other.
+	if [[ "$name" == mail && "${1:-}" =~ ^(gmail|gmx)$ ]]; then
+		lockfile="$SYNC_LOCK_DIR/ssync_mail_$1.lock"
+	fi
 
 	# Each sync has its own lock. fd 200 is held until this process exits;
 	# child processes that must not hold it close it explicitly (200>&-).
