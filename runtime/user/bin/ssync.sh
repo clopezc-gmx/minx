@@ -654,7 +654,7 @@ Options:
 
 Environment:
 		MINX_USER_ASSETS_DIR, MINX_REMOTE_SSH_SERVER, MINX_REMOTE_ASSETS_BASEDIR
-									needed by "assets" (and the SSH server by "taskwarrior")
+									needed by "assets" (the SSH server also by "taskwarrior" and "mail")
 		MINX_USER_DOCUMENTS_DIR
 									needed by "documents"
 		MINX_SYNC_BACKUP

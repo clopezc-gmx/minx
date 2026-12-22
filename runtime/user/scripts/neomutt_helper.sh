@@ -26,9 +26,7 @@ Usage: $SCRIPT_NAME [OPTION]
 Options:
 	--open-html                     Open HTML email content
 	--open-file FILE                Open a PDF file or base64-encoded PDF
-	--mail-to-task                  Create a task from an email
 	--mail-to-event                 Create a khal event from an email
-	--open-mail-from-task ID        Open the corresponding email from a task
 	--khard-query TERM              Query khard (for NeoMutt query_command)
 	--khard-compose ACCOUNT         Pick or type a recipient in rofi, write the compose command file
 	--setup-mail                    Set up mail directories, then sync and index all accounts
@@ -442,17 +440,8 @@ _get_mail_sync_status() {
 # Tasks
 # ---------------------------------------------------------------------------
 
-_mail_to_task() {
-	python3 "$LIB_DIR/mail_to_task.py" "$@"
-}
-
 _mail_to_event() {
 	python3 "$LIB_DIR/mail_to_event.py" "$@"
-}
-
-_open_mail_from_task() {
-	local taskid="${1:?--open-mail-from-task <taskid> : taskid not set}"
-	"$LIB_DIR/open_mail_from_task.sh" "$taskid"
 }
 
 # ---------------------------------------------------------------------------
@@ -488,16 +477,8 @@ main() {
 		_ensure_neomutt_dirs
 		;;
 
-	--mail-to-task)
-		_mail_to_task "$@"
-		;;
-
 	--mail-to-event)
 		_mail_to_event "$@"
-		;;
-
-	--open-mail-from-task)
-		_open_mail_from_task "$@"
 		;;
 
 	--khard-query)
