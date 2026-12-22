@@ -39,6 +39,7 @@ import uuid
 from datetime import date, datetime, timedelta, timezone
 from email import policy
 from email.message import EmailMessage
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -256,7 +257,7 @@ def meeting_link(urls: list[str]) -> str:
         host = urlparse(u).hostname or ""
         if host.startswith(CONF_PREFIXES):
             return u
-    return urls[0] if len(urls) == 1 else ""
+    return ""
 
 
 def time_near(window: str) -> str:
@@ -273,6 +274,62 @@ def time_near(window: str) -> str:
     if suffix == "am" and hour == 12:
         hour = 0
     return f"{hour:02d}:{minute:02d}" if hour < 24 and minute < 60 else ""
+
+
+WEEKDAYS = {
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+    "sunday": 6,
+    "montag": 0,
+    "dienstag": 1,
+    "mittwoch": 2,
+    "donnerstag": 3,
+    "freitag": 4,
+    "samstag": 5,
+    "sonntag": 6,
+}
+RE_RELATIVE = re.compile(
+    r"\b(?:(?P<after>day after tomorrow|übermorgen)"
+    r"|(?P<today>today|tonight|heute(?:\s+(?:morgen|nachmittag|abend))?)"
+    r"|(?P<tomorrow>tomorrow|(?<!guten )(?<!am )(?<!jeden )morgen)"
+    r"|in\s+(?P<n>\d{1,3})\s+(?P<unit>days?|weeks?|tagen?|wochen?)"
+    r"|(?:(?:next|nächsten|kommenden)\s+)?(?P<weekday>"
+    + "|".join(WEEKDAYS)
+    + r"))\b",
+    re.I,
+)
+
+
+def mail_date(msg: EmailMessage) -> date:
+    try:
+        return parsedate_to_datetime(str(msg.get("Date"))).astimezone().date()
+    except (TypeError, ValueError):
+        return date.today()
+
+
+def expand_relative(text: str, base: date) -> str:
+    """Replace "today", "Friday", "in 2 weeks" etc. with ISO dates."""
+
+    def repl(m: re.Match) -> str:
+        if m["today"]:
+            days = 0
+        elif m["tomorrow"]:
+            days = 1
+        elif m["after"]:
+            days = 2
+        elif m["n"]:
+            weeks = m["unit"].lower().startswith("w")
+            days = int(m["n"]) * (7 if weeks else 1)
+        else:
+            target = WEEKDAYS[m["weekday"].lower()]
+            days = (target - base.weekday()) % 7 or 7
+        return f"{base + timedelta(days=days):%Y-%m-%d}"
+
+    return RE_RELATIVE.sub(repl, text)
 
 
 def guess_dates(text: str) -> list[str]:
@@ -570,7 +627,7 @@ def main(argv: list[str]) -> int:
     cals = calendars()
 
     text = body_text(msg)
-    dates = guess_dates(text)
+    dates = guess_dates(expand_relative(text, mail_date(msg)))
     link = meeting_link(find_urls(msg, text))
     duration_guess = guess_duration(text)
 
