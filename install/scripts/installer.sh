@@ -442,6 +442,7 @@ minx_install_pipx_packages() ( # {{{
 		pylint=="${MINX_PINNED_VERSIONS[version_pipx_pylint]}"
 		ranger-fm=="${MINX_PINNED_VERSIONS[version_pipx_ranger_fm]}"
 		shellcheck-py=="${MINX_PINNED_VERSIONS[version_pipx_shellcheck_py]}"
+		todoman=="${MINX_PINNED_VERSIONS[version_todoman]}"
 		vale=="${MINX_PINNED_VERSIONS[version_pipx_vale]}"
 		vdirsyncer=="${MINX_PINNED_VERSIONS[version_pipx_vdirsyncer]}"
 		yamllint=="${MINX_PINNED_VERSIONS[version_pipx_yamllint]}"
