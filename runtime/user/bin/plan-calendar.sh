@@ -3,7 +3,7 @@
 set -euo pipefail
 
 cal=planning
-todos="${1:-$HOME/todo.txt}"
+todos="${1:-$HOME/today.txt}"
 
 die() {
 	echo "Error: $*" >&2
