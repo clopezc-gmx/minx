@@ -1,6 +1,6 @@
 # commits
 
-commit_ctags=1b8447524
+commit_ctags=273c18b18
 url_ctags=https://github.com/universal-ctags/ctags.git
 
 commit_dwm=ab7a337
@@ -12,7 +12,7 @@ url_fasttext=https://github.com/facebookresearch/fastText.git
 commit_latex_snippets=1e29f44
 url_latex_snippets=https://github.com/gillescastel/latex-snippets.git
 
-commit_qutebrowser=a2a9c9dd8
+commit_qutebrowser=4c89a61bb
 url_qutebrowser=https://github.com/qutebrowser/qutebrowser.git
 
 commit_qutebrowser_dracula_theme=791de19
@@ -27,13 +27,13 @@ url_linux_a11y_sound_theme=https://github.com/coffeeking/linux-a11y-sound-theme.
 commit_st=fdaadd5
 url_st=https://git.suckless.org/st
 
-commit_taskwarrior=6bf22f7a3
+commit_taskwarrior=4acdfb73c
 url_taskwarrior=https://github.com/GothenburgBitFactory/taskwarrior.git
 
 commit_timewarrior=f581936bc
 url_timewarrior=https://github.com/GothenburgBitFactory/timewarrior.git
 
-commit_vim=76a14c7ff
+commit_vim=4b44ea34f
 url_vim=https://github.com/vim/vim.git
 
 commit_vim_vundle=5548a1a
@@ -63,17 +63,17 @@ sha256_fasttext_model=7e69ec5451bc261cc7844e49e4792a85d7f09c06789ec800fc4a44aec3
 version_jetbrains_mono=v3.5.1
 url_jetbrains_mono=https://github.com/ryanoasis/nerd-fonts/releases
 
-version_go=1.27.4
+version_go=1.27.5
 url_go=https://go.dev/dl/
 
-version_nvm=v0.41.0
+version_nvm=v0.42.0
 url_nvm=https://raw.githubusercontent.com/nvm-sh/nvm
 
-version_nodejs=26.14.0
+version_nodejs=26.15.1
 
 version_shfmt=v3.15.0
 
-version_calix=0.10.0
+version_calix=0.12.0
 url_calix=https://github.com/ianswope/calix/releases
 
 # pipx packages
@@ -81,15 +81,15 @@ url_calix=https://github.com/ianswope/calix/releases
 version_pipx_black=26.12.0
 version_pipx_flake8=7.5.0
 version_pipx_isort=9.0.2
-version_pipx_mypy=2.4.1
+version_pipx_mypy=2.5.0
 version_pipx_pre_commit=4.7.0
 version_pipx_proselint=0.16.0
 version_pipx_pycln=2.6.1
-version_pipx_pylint=4.1.5
+version_pipx_pylint=4.2.1
 version_pipx_ranger_fm=1.9.4
-version_pipx_shellcheck_py=0.11.0.1
+version_pipx_shellcheck_py=0.12.0.1
 version_pipx_todoman=4.7.0
-version_pipx_vale=3.29.0.0
+version_pipx_vale=3.31.0.0
 version_pipx_vdirsyncer=0.21.0
 version_pipx_yamllint=1.38.0
-version_pipx_yt_dlp=2026.12.6
+version_pipx_yt_dlp=2026.12.12
