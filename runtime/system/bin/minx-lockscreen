@@ -185,14 +185,28 @@ _get_lockscreen_message() { # {{{
 	fi
 } # }}}
 
+readonly LOCK_DISABLE_SECONDS=$((2 * 60 * 60))
+
 _get_lockscreen_status() { # {{{
 	local enabled=1
+	local since
 
 	if [[ -f "$MINX_STATE_LOCKSCREEN" ]]; then
 		read -r enabled <"$MINX_STATE_LOCKSCREEN" || true
 	fi
 
 	[[ -n "$enabled" ]] || enabled=1
+
+	if [[ "$enabled" == "disable" ]]; then
+
+		# Time the flag was written (file mtime, epoch seconds); 0 = treat as expired.
+		since="$(stat -c %Y "$MINX_STATE_LOCKSCREEN" 2>/dev/null)" || since=0
+
+		if ((EPOCHSECONDS - since >= LOCK_DISABLE_SECONDS)); then
+			enabled="enable"
+			printf '%s\n' "$enabled" >"$MINX_STATE_LOCKSCREEN"
+		fi
+	fi
 
 	printf '%s\n' "$enabled"
 } # }}}

@@ -70,6 +70,7 @@ main() {
 		;;
 
 	lockscreen)
+		echo enable >"$MINX_STATE_LOCKSCREEN" # always enable lockscreen
 		minx_lockscreen "$@"
 		;;
 
