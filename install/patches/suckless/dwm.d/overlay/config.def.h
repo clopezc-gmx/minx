@@ -220,7 +220,6 @@ static const Key keys[] = {
 	{ MODKEY                       , XK_w                     , killclient , { 0                              } } ,
 	{ MODKEY                       , XK_b                     , togglebar  , { 0                              } } ,
 	{ MODKEY                       , XK_F9                    , spawn      , { .v = show_sysinfo              } } ,
-	{ 0                            , XK_Print                 , spawn      , { .v = control_screenshot        } } ,
 	{ 0                            , XF86XK_AudioMute         , spawn      , { .v = control_volume_mute       } } ,
 	{ 0                            , XF86XK_AudioLowerVolume  , spawn      , { .v = control_volume_down       } } ,
 	{ 0                            , XF86XK_AudioRaiseVolume  , spawn      , { .v = control_volume_up         } } ,
@@ -272,6 +271,7 @@ static const Key keys[] = {
 	{ MODKEY|ShiftMask , XK_o         , spawn , { .v = launch_otpmenu       } } ,
 	{ MODKEY|ShiftMask , XK_p         , spawn , { .v = launch_passmenu      } } ,
 	{ MODKEY|ShiftMask , XK_r         , spawn , { .v = launch_reference     } } ,
+	{ MODKEY|ShiftMask , XK_s         , spawn , { .v = control_screenshot   } } ,
 	{ MODKEY|ShiftMask , XK_t         , spawn , { .v = launch_tt_shell      } } ,
 };
 
